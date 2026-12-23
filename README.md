@@ -11,10 +11,10 @@ Development preview · Python 3.10+ · no runtime dependencies
 ## Visual builder
 
 [Open the builder guide](builder/README.md) or download [SimStack.html](builder/SimStack.html)
-and open it in a browser. Choose **Run simulation** to try a fictional breaking-news
-scenario with 10,000 synthetic users. Drag in platforms, rerun and compare reach.
-No account, API key or Python install is needed for the simulation.
-The optional local Python launcher adds an AI-generated report.
+and open it in a browser. Run the bridge closure example, select a template,
+or build a new model with states, formulas, transfers and scheduled events.
+Export your model for replay in the editor or the standalone JavaScript runtime.
+The optional Python launcher adds an AI report. Simulations work offline.
 
 ## Run from the repository root
 

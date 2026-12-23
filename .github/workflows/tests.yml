@@ -26,6 +26,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: python builder/embed.py --check
+      - run: node --test builder/engine.test.mjs
       - run: python -m pip install playwright==1.52.0
       - run: python -m playwright install --with-deps chromium
       - run: python builder/check_browser.py

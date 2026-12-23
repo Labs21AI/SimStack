@@ -13,6 +13,35 @@ import launch
 
 def offline(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    for index in range(6):
+        page.click("#templates")
+        page.locator("#body button").nth(index).click()
+        page.click("#run")
+        assert page.is_visible("#generalReport")
+        assert page.evaluate("report.path.length === report.config.steps + 1")
+        assert page.evaluate("report.path.every(p => p.low <= p.high)")
+    page.evaluate("window.scrollTo(0,0)")
+    page.drag_and_drop("#palette button:nth-child(2)", "#board")
+    page.get_by_label("Formula 1").fill("2 * tick")
+    page.click("#run")
+    assert page.evaluate("report.ends.value") == 420
+    with page.expect_download() as saved:
+        page.click("#storeModel")
+    page.get_by_label("Formula 1").fill("missing")
+    page.click("#run")
+    assert "Unknown variable" in page.inner_text("#status")
+    page.set_input_files("#loadFile", saved.value.path())
+    page.wait_for_function('document.querySelector("#status").textContent === ""')
+    page.click("#run")
+    assert page.evaluate("report.ends.value") == 420
+    page.click("#templates")
+    page.locator("#body button").first.click()
+    for width in [320, 390, 768, 1050, 1440]:
+        page.set_viewport_size({"width": width, "height": 850})
+        page.click("#run")
+        assert page.evaluate("document.documentElement.scrollWidth") == width, width
+    page.click("#templates")
+    page.get_by_text("Audience · social platforms").click()
     page.click("#run")
     original = page.evaluate("report")
     assert original["reached"] == 6485
@@ -43,6 +72,7 @@ def offline(page):
     page.click("#run")
     assert "Add at least" in page.inner_text("#status")
     page.click("#templates")
+    page.get_by_text("More audience templates").click()
     page.get_by_text("Product launch", exact=False).first.click()
     assert page.input_value("#people") == "5000"
     page.fill("#people", "0")
@@ -68,7 +98,9 @@ def local(page):
                 page.fill("#key", "dummy-key")
                 page.click("#send")
                 page.wait_for_selector("#analysis:text('Mock report')")
-                mock.assert_called_once_with("dummy-key", page.evaluate("report"))
+                mock.assert_called_once_with("dummy-key", page.evaluate(
+                    "({config:report.config, ends:report.ends, final:report.path.at(-1)})"
+                ))
             with page.expect_download() as download:
                 page.click("#export")
             raw = download.value.path().read_text()
