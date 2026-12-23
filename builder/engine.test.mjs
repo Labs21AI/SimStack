@@ -58,3 +58,37 @@ test("invalid expressions and excessive work fail before rendering", () => {
     execute({ ...base, runs: 1000, steps: 500, rules: Array(10).fill(base.rules[0]) }),
   );
 });
+
+import { worldModel } from "./engine.mjs";
+const line = {
+  version: "world-1",
+  name: "Packaging",
+  item: "units",
+  steps: 5,
+  unit: "hours",
+  nodes: ["input", "hub", "output"].map((role, i) => ({
+    id: "n" + i,
+    label: "Station " + i,
+    role,
+    stock: 0,
+    rate: i ? 0 : 10,
+  })),
+  links: [
+    { from: "n1", to: "n2", limit: 6, stop: 2, length: 2 },
+    { from: "n0", to: "n1", limit: 8, stop: 0, length: 0 },
+  ],
+};
+test("multi-stage links preserve units at every tick, including pauses", () => {
+  const { history } = execute(worldModel(line), { capture: true });
+  assert.deepEqual(
+    history.map((x) => x.delivered),
+    [0, 6, 6, 6, 12, 18],
+  );
+  history.forEach(({ n0, n1, n2 }, t) => assert.equal(n0 + n1 + n2, 10 * t));
+});
+test("invalid links and disconnected destinations", () => {
+  assert.equal(execute(worldModel({ ...line, links: [] })).ends.delivered, 0);
+  for (const to of ["n0", "n1", "n7"])
+    assert.throws(() => worldModel({ ...line, links: [{ ...line.links[0], to }] }));
+  assert.throws(() => worldModel({ ...line, links: line.links.concat(line.links) }));
+});

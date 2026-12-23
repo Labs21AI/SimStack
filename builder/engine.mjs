@@ -146,7 +146,9 @@ function compile(m) {
   });
   return rules;
 }
-function execute(m) {
+function execute(m, { capture = false } = {}) {
+  if (capture && m.runs !== 1) throw Error("Capture needs one run.");
+  const history = [];
   const rules = compile(m);
   const samples = Array.from({ length: m.steps + 1 }, () => []);
   const ends = Object.create(null);
@@ -156,9 +158,11 @@ function execute(m) {
     const s = Object.fromEntries(m.states);
     s.random = random;
     samples[0].push(s[m.metric]);
+    if (capture) history.push(Object.fromEntries(m.states));
     for (s.tick = 1; s.tick <= m.steps; s.tick++) {
       for (const step of rules) step(s);
       samples[s.tick].push(s[m.metric]);
+      if (capture) history.push(Object.fromEntries(m.states.map(([id]) => [id, s[id]])));
     }
     for (const [id] of m.states) ends[id] = (ends[id] ?? 0) + s[id] / m.runs;
   }
@@ -169,6 +173,96 @@ function execute(m) {
   });
   if (!Object.values(ends).every(Number.isFinite) || !path.every((p) => Number.isFinite(p.mean)))
     throw Error("Reduce input magnitudes.");
-  return { config: structuredClone(m), path, ends };
+  return { config: structuredClone(m), path, ends, ...(capture ? { history } : {}) };
+}
+// A connected world compiles into the same numeric operations as the advanced editor.
+// Edges have stable priority within each stage. Earlier links claim inventory first.
+function worldModel(w) {
+  const validText = (x) => typeof x === "string" && x.trim() && x.length <= 32;
+  const amount = (x) => Number.isInteger(x) && x >= 0 && x <= 1000000;
+  if (
+    w.version !== "world-1" ||
+    !["days", "hours", "minutes", "months"].includes(w.unit) ||
+    !validText(w.name) ||
+    !validText(w.item) ||
+    !Array.isArray(w.nodes) ||
+    !Array.isArray(w.links) ||
+    w.nodes.length < 3 ||
+    w.nodes.length > 12 ||
+    w.links.length > 24
+  )
+    throw Error("Use 3–12 locations, up to 24 links and short labels.");
+  const nodes = new Map();
+  const states = [],
+    rules = [];
+  const labels = new Set();
+  const groups = ["input", "hub", "output"];
+  for (const { id, label, role, stock, rate } of w.nodes) {
+    if (
+      typeof id !== "string" ||
+      !/^n[0-9]{1,4}$/.test(id) ||
+      nodes.has(id) ||
+      !validText(label) ||
+      labels.has(label) ||
+      !groups.includes(role) ||
+      !amount(stock) ||
+      !amount(rate) ||
+      (role !== "input" && rate !== 0) ||
+      (role === "output" && stock !== 0)
+    )
+      throw Error("Check the location names, starting amounts and rates.");
+    nodes.set(id, role);
+    labels.add(label);
+    states.push([id, stock]);
+    if (role === "input") rules.push(["add", id, String(rate)]);
+  }
+  if (!groups.every((role) => w.nodes.some((n) => n.role === role)))
+    throw Error("Keep a source, a middle step and a destination.");
+  const seen = new Set();
+  for (const stage of [0, 1]) {
+    for (const { from, to, limit, stop, length } of w.links) {
+      if (
+        !nodes.has(from) ||
+        !nodes.has(to) ||
+        groups.indexOf(nodes.get(from)) + 1 !== groups.indexOf(nodes.get(to))
+      )
+        throw Error("Link a source to a middle step or a middle step to a destination.");
+      if (nodes.get(from) !== groups[stage]) continue;
+      const key = from + ":" + to;
+      if (
+        seen.has(key) ||
+        !amount(limit) ||
+        !amount(stop) ||
+        !amount(length) ||
+        (length > 0 && (stop < 1 || stop > w.steps || length > w.steps))
+      )
+        throw Error("Check for a duplicate link or invalid pause.");
+      seen.add(key);
+      const capacity = length
+        ? `if(tick < ${stop}, ${limit}, if(tick < ${stop + length}, 0, ${limit}))`
+        : String(limit);
+      rules.push(["move", from, capacity, to]);
+    }
+  }
+  const delivered = w.nodes
+    .filter((n) => n.role === "output")
+    .map((n) => n.id)
+    .join(" + ");
+  states.push(["delivered", 0]);
+  rules.push(["set", "delivered", delivered]);
+  const result = {
+    version: 1,
+    name: w.name,
+    steps: w.steps,
+    unit: w.unit,
+    seed: 42,
+    runs: 1,
+    metric: "delivered",
+    states,
+    rules,
+  };
+  compile(result);
+  return result;
 }
 export { compile, execute };
+export { worldModel };

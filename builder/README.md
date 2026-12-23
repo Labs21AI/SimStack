@@ -4,9 +4,49 @@ Download [SimStack.html](SimStack.html) with **Download raw file** and open it l
 The standalone file includes the model editor and runtime. No account, installation,
 provider key or network connection is required for simulations.
 
-## First experiment
+## First experiment · connected world
 
-Press **Run simulation**. The default bridge starts with 32 vehicles waiting.
+Select **Run simulation**. Each day 120 orders arrive and two warehouses process them.
+Select the dashed connection from the store to the east warehouse. Its pause lasts
+three days. Set the pause duration to 0, apply and rerun. In this example, deliveries
+rise from 1,080 to 1,200. Drag the replay slider to inspect where orders waited.
+
+- **Connected world** starts with a map. Use Templates to try a commute, a support
+  desk or a new world. The pencil edits the scenario and the name of the quantity.
+  Drag or tap a block to add it. Choose Connect two blocks to route units. Selecting
+  a connection lets you adjust its limit or schedule a pause. Removing a block
+  also removes its incident links. Save before switching templates.
+- **Social reach** opens the existing audience simulator with 10,000 people and
+  three platforms. Tap the checked channels to remove them or add others.
+- **Advanced** opens the numerical model editor. View rules copies the active world
+  into Advanced and replaces any previous advanced draft. The copy is independent.
+  Node identifiers appear in the confirmation dialog. Editing formulas never
+  rewrites the original map.
+
+### World semantics
+
+Each named entity has a starting balance. Sources add a fixed amount before every
+step. Links first move available units from sources to routes, then from routes
+to destinations. Within a stage, earlier links have priority. Each link can pause
+once for a number of steps including the start step. A route can accumulate a queue.
+Disconnected entities retain their stock. Units may cross two links in one step.
+Destinations start empty and accumulate deliveries. The final total is a derived
+metric and must not be counted again when checking conservation.
+
+The map supports 3–12 entities, up to 24 directed links, one resource type,
+integer amounts and a deterministic clock. These are illustrative flows. There is
+no travel time, automatic routing, feedback loop or autonomous decision-making.
+Changing the time unit relabels rates without converting them.
+
+Save a world or export its report. Import either in Connected world. For headless
+replay import `worldModel` and `execute` from `engine.mjs`, then call
+`execute(worldModel(data.world ?? data), { capture: true })`. Capture is available
+for single runs and returns numeric state snapshots from zero through the final step.
+
+## Advanced example
+
+
+Choose **Advanced** and press **Run simulation**. The default bridge starts with 32 vehicles waiting.
 Arrivals vary from 13 to 23 per minute. Capacity falls from 24 to 6 at minute 15
 and recovers at minute 35. Move the timeline slider to inspect the queue across
 100 runs. Change the second event to minute 25, then rerun and compare the final
