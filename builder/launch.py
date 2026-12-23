@@ -24,6 +24,23 @@ def analyze(key, report):
         "input": json.dumps(report),
         "max_output_tokens": 400,
     }
+    return request_text(key, payload)
+
+
+def generate(key, prompt):
+    if not isinstance(prompt, str) or not 1 <= len(prompt) <= 5000:
+        raise ValueError("Unexpected prompt length")
+    return request_text(key, {
+        "model": "gpt-4.1-mini",
+        "store": False,
+        "instructions": "Only produce a data-only SimStack JSON draft. Never include code.",
+        "input": prompt,
+        "max_output_tokens": 2400,
+        "text": {"format": {"type": "json_object"}},
+    })
+
+
+def request_text(key, payload):
     conn = http.client.HTTPSConnection("api.openai.com", timeout=45)
     try:
         conn.request("POST", "/v1/responses", json.dumps(payload), {
@@ -65,7 +82,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, PAGE.replace("__LOCAL_SESSION__", TOKEN), "text/html")
 
     def do_POST(self):
-        if (self.path != "/analyze" or self.headers.get("Host") != self.host
+        if (self.path not in ("/analyze", "/draft") or self.headers.get("Host") != self.host
                 or self.headers.get("Origin") != "http://" + self.host
                 or self.headers.get("X-Session") != TOKEN
                 or self.headers.get("Content-Type") != "application/json"):
@@ -78,7 +95,8 @@ class Handler(BaseHTTPRequestHandler):
             key = body["key"]
             if not isinstance(key, str) or not key.isascii() or not key.isprintable() or not key:
                 return self.reply(400, "{}")
-            result = analyze(key, body["report"])
+            result = (generate(key, body["prompt"]) if self.path == "/draft"
+                      else analyze(key, body["report"]))
         except (ValueError, TypeError, KeyError, OSError, http.client.HTTPException):
             return self.reply(502, json.dumps({"text": "Analysis failed. Check connection and API access."}))
         self.reply(200, json.dumps({"text": result}))

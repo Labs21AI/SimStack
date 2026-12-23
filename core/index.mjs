@@ -3,3 +3,4 @@ export { compile, execute, worldModel } from "./numeric.mjs";
 export { runAgents } from "./agents.mjs";
 export { runWorldModel, comparePolicies } from "./world.mjs";
 export { runPopulation, validatePopulation } from "./population.mjs";
+export { draftPrompt, parseDraft, draftModel } from "./draft.mjs";

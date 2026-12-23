@@ -928,6 +928,21 @@
         padding-bottom: 14px;
       }
     }
+    #review h3,
+    #draftStatus {
+      margin-top: 15px;
+      overflow-wrap: anywhere;
+    }
+    #review li {
+      overflow-wrap: anywhere;
+    }
+    #draftStatus {
+      color: #ffd084;
+    }
+    #switcher #describe {
+      color: var(--mint);
+      border-color: #327b61;
+    }
   </style>
   <header>
     <div class="brand">
@@ -955,7 +970,7 @@
     <div id="switcher" aria-label="Workspace">
       <button id="guided">◇ &nbsp; Connected world</button
       ><button id="audience">◎ &nbsp; Social reach</button><button id="popButton">People</button
-      ><button id="expert">ƒ &nbsp; Advanced</button>
+      ><button id="expert">ƒ &nbsp; Advanced</button> <button id="describe">✦ Describe</button>
     </div>
     <section id="population" hidden>
       <div class="layout">
@@ -2158,6 +2173,45 @@
         },
         ends: { served, missed: n * steps - served, serviceRate: served / (n * steps), switched, paid },
       };
+    }
+    function draftPrompt(description) {
+      if (typeof description !== "string" || !description.trim() || description.length > 2000)
+        throw Error("Describe your scenario in 1–2,000 characters.");
+      return `Create one SimStack model as JSON only. Never return code or markdown.
+    Use this shape, replacing all example assumptions:
+    {"assumptions":["Demand is uniform"],"model":{"version":1,"name":"Store","steps":12,"unit":"months","runs":100,"seed":42,"metric":"cash","states":[["cash",10000],["price",20]],"rules":[["add","cash","price * uniform(80,130) - 2000"],["event","cash","-500",3]]}}
+    Use only the keys shown. List 1 to 8 explicit assumptions, label invented values and units. Use 1–500 steps, unit steps/seconds/minutes/hours/days/months, 1–1000 runs. Use up to 20 uniquely named numeric states (letters then letters/digits/underscores, max length 24). Track one state. Rules execute in order every step: ["add",target,expression], ["set",target,expression], ["move",source,amount,destination], ["event",target,signedAmount,stepNumber]. Expressions are strings of at most 150 characters. Allowed: numbers, state names, tick (starts at 1), + - * /, comparisons, parentheses, min(a,b), max(a,b), if(test,yes,no), uniform(low,high). No other functions. Use no more than 40 rules. Keep total runs × steps × (states + rules) below 2 million.
+    User scenario: ${description.trim()}`;
+    }
+    function parseDraft(raw) {
+      if (typeof raw !== "string" || raw.length > 32000)
+        throw Error("Expected a JSON draft of up to 32,000 characters.");
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        throw Error("Expected JSON only. Remove any surrounding prose or code fences.");
+      }
+      const { assumptions, model } = data ?? {};
+      if (
+        !Array.isArray(assumptions) ||
+        assumptions.length < 1 ||
+        assumptions.length > 8 ||
+        assumptions.some((t) => typeof t !== "string" || !t.trim() || t.length > 500)
+      )
+        throw Error("Include 1–8 short assumptions.");
+      if (!model || typeof model !== "object") throw Error("Missing model.");
+      const fields = ["version", "name", "steps", "unit", "runs", "seed", "metric", "states", "rules"];
+      if (
+        Object.keys(model).some((k) => !fields.includes(k)) ||
+        Object.keys(data).some((k) => !["assumptions", "model"].includes(k))
+      )
+        throw Error("Unexpected draft fields.");
+      compile(model);
+      return { assumptions, model };
+    }
+    async function draftModel(description, generate) {
+      return parseDraft(await generate(draftPrompt(description)));
     }
     // END EMBEDDED ENGINE
     function model(name, unit, steps, metric, states, rules, runs = 100) {
@@ -3548,6 +3602,141 @@
       "Population",
       "Each person remembers missed requests and watches one peer. Move the timeline after running to see their scores. See Settings for the exact rules.",
     );
+
+    const exampleDraft = {
+      assumptions: [
+        "Initial cash is $50,000.",
+        "Monthly receipts are independently uniform between $7,000 and $13,000.",
+        "Expenses are $11,000 a month with a $5,000 extra cost in month six.",
+      ],
+      model: {
+        version: 1,
+        name: "Cash after one year",
+        steps: 12,
+        unit: "months",
+        runs: 250,
+        seed: 42,
+        metric: "cash",
+        states: [
+          ["cash", 50000],
+          ["expenses", 11000],
+        ],
+        rules: [
+          ["add", "cash", "uniform(7000,13000) - expenses"],
+          ["event", "cash", "-5000", 6],
+        ],
+      },
+    };
+    $("describe").onclick = () => {
+      dialog(
+        "Describe a simulation",
+        '<p>Draft an editable numerical model. Review the assumptions before running it.</p><label>What should happen?<textarea rows="3" id="idea" maxlength="2000" placeholder="How much cash will remain after 12 months? Start with $50,000…"></textarea></label><div id="provider"></div><button id="promptCopy">Show prompt</button> <button id="sampleDraft">Try an example</button><div id="promptBox"></div><label>Paste or edit draft JSON<textarea id="rawDraft" maxlength="32000" rows="4"></textarea></label><button id="reviewDraft">Review draft</button><div role="status" id="draftStatus"></div><div id="review"></div>',
+      );
+      const area = $("rawDraft"),
+        status = $("draftStatus"),
+        review = $("review");
+      const reset = () => {
+        review.replaceChildren();
+        status.textContent = "";
+      };
+      area.oninput = reset;
+      $("idea").oninput = () => {
+        reset();
+        $("promptBox").replaceChildren();
+      };
+      $("promptCopy").onclick = () => {
+        try {
+          const box = element("textarea");
+          box.value = draftPrompt($("idea").value);
+          box.rows = 6;
+          box.readOnly = true;
+          box.setAttribute("aria-label", "Copy prompt");
+          $("promptBox").replaceChildren(
+            element("p", "Copy this prompt into an assistant of your choice. Paste its JSON below."),
+            box,
+          );
+          box.select();
+        } catch (e) {
+          status.textContent = e.message;
+        }
+      };
+      function preview() {
+        reset();
+        try {
+          const { model, assumptions } = parseDraft(area.value);
+          const list = element("ul");
+          for (const a of assumptions) list.append(element("li", a));
+          const spec = element("pre", JSON.stringify(model, null, 2));
+          spec.style.whiteSpace = "pre-wrap";
+          spec.style.overflowWrap = "anywhere";
+          review.append(
+            element("h3", model.name),
+            list,
+            spec,
+            element(
+              "p",
+              "Check the inputs. Loading replaces the current Advanced model. It does not run it.",
+            ),
+            button("Load into Advanced", "Load into Advanced", () => {
+              $("modal").close();
+              m = model;
+              last = null;
+              mode(true);
+              $("status").textContent = "Draft assumptions: " + assumptions.join(" ");
+            }),
+          );
+          review.scrollIntoView({ block: "start" });
+        } catch (e) {
+          status.textContent = e.message;
+        }
+      }
+      $("sampleDraft").onclick = () => {
+        area.value = JSON.stringify(exampleDraft, null, 2);
+        preview();
+      };
+      $("reviewDraft").onclick = preview;
+      if (!localAI) {
+        $("provider").append(
+          element(
+            "p",
+            "Use Show prompt with any AI assistant or run python3 builder/launch.py for direct OpenAI drafting.",
+          ),
+        );
+        return;
+      }
+      $("provider").innerHTML =
+        '<label>One-use OpenAI key<input id="draftKey" type="password" autocomplete="off"></label><p>Generate sends your description and model instructions to OpenAI. Charges may apply.</p><button id="generateDraft">Generate draft</button>';
+      const send = $("generateDraft");
+      send.onclick = async () => {
+        reset();
+        const key = $("draftKey").value.trim();
+        $("draftKey").value = "";
+        if (!key) {
+          status.textContent = "Enter a key or use the offline options.";
+          return;
+        }
+        try {
+          const prompt = draftPrompt($("idea").value);
+          send.disabled = true;
+          status.textContent = "Generating…";
+          const res = await fetch("/draft", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Session": sessionToken },
+            body: JSON.stringify({ key, prompt }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.text || data.text.startsWith("OpenAI returned"))
+            throw Error(data.text || "No draft returned.");
+          if (!area.isConnected) return;
+          area.value = data.text;
+          preview();
+        } catch (e) {
+          status.textContent = e.message;
+        } finally {
+          send.disabled = false;
+        }
+      };
+    };
 
     showWorld();
   </script>

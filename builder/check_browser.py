@@ -13,6 +13,19 @@ import launch
 
 def offline(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    page.click("#describe")
+    page.fill("#idea", "Budget for the next year")
+    page.click("#promptCopy")
+    assert "Budget for the next year" in page.input_value("#promptBox textarea")
+    page.fill("#rawDraft", "{}")
+    page.click("#reviewDraft")
+    assert "assumptions" in page.inner_text("#draftStatus")
+    page.click("#sampleDraft")
+    page.get_by_text("Load into Advanced").click()
+    assert page.is_hidden("#result")
+    page.click("#run")
+    assert page.evaluate("report.config.metric") == "cash"
+    page.click("#guided")
     page.click("#popButton")
     page.click("#run")
     assert page.evaluate("report.ends.served") == 129436
@@ -167,6 +180,17 @@ def local(page):
             url = f"http://127.0.0.1:{server.server_port}"
             assert page.request.post(url + "/analyze", data={}).status == 403
             page.goto(url)
+            sample = Path("examples/draft.json").read_text()
+            with patch.object(launch, "generate", return_value=sample) as generate:
+                page.click("#describe")
+                page.fill("#idea", "budget")
+                page.fill("#draftKey", "dummy-key")
+                page.click("#generateDraft")
+                page.wait_for_selector("#review button")
+                assert generate.call_count == 1
+                assert not page.input_value("#draftKey")
+                page.click("#close")
+                assert page.is_visible("#world")
             page.click("#run")
             with patch.object(launch, "analyze", return_value="Mock report") as mock:
                 page.click("#ai")
