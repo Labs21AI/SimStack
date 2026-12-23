@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MPL-2.0
+import { readFileSync } from "node:fs";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import {
+  execute,
+  runQueue,
+  runWorldModel,
+  runPopulation,
+  experiment,
+  comparePolicies,
+} from "../core/index.mjs";
+
+// Only these bundled examples are readable. Callers supply inline data.
+const samples = new Map(
+  ["queue", "draft", "commuters", "dispatch", "staffing"].map((name) => {
+    const data = JSON.parse(
+      readFileSync(new URL("../examples/" + name + ".json", import.meta.url), "utf8"),
+    );
+    return [name, data.model && !data.axes ? data.model : data];
+  }),
+);
+const server = new McpServer({ name: "simstack", version: "0.1.0" });
+const object = z.record(z.string(), z.unknown());
+function register(name, description, inputSchema, run) {
+  server.registerTool(
+    name,
+    { description, inputSchema, annotations: { readOnlyHint: true, openWorldHint: false } },
+    (args) => {
+      try {
+        if (Buffer.byteLength(JSON.stringify(args)) > 65536)
+          throw Error("Use up to 64 KiB of inline JSON.");
+        const result = run(args);
+        return {
+          structuredContent: result,
+          content: [{ type: "text", text: JSON.stringify(result) }],
+        };
+      } catch (error) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: String(error.message).slice(0, 500) }],
+        };
+      }
+    },
+  );
+}
+register(
+  "simstack_example",
+  "Get editable inputs. Use draft for numerical Monte Carlo, queue for service lines, commuters for populations, dispatch for logistics or staffing for an experiment.",
+  { name: z.enum([...samples.keys()]) },
+  ({ name }) => ({
+    tool: name === "staffing" ? "simstack_experiment" : "simstack_run",
+    arguments: name === "staffing" ? { spec: samples.get(name) } : { model: samples.get(name) },
+  }),
+);
+register(
+  "simstack_run",
+  "Run a reviewed model locally. Start with simstack_example and edit its arguments. Queue times are minutes. Population totals count requests across all rounds.",
+  { model: object },
+  ({ model }) => {
+    switch (model.version) {
+      case 1: {
+        const r = execute(model);
+        return { metric: model.metric, terminal: r.path.at(-1), means: r.ends };
+      }
+      case "queue-1":
+        return runQueue(model).ends;
+      case "population-1":
+        return runPopulation(model).ends;
+      case "world-1":
+        return runWorldModel(model).ends;
+      default:
+        throw Error("Expected version 1, queue-1, population-1 or world-1.");
+    }
+  },
+);
+register(
+  "simstack_compare",
+  "Compare fixed and adaptive routing on the same connected world. Delta is adaptive minus fixed deliveries.",
+  { model: object },
+  ({ model }) => {
+    if (model.version !== "world-1") throw Error("Provide a world-1 model.");
+    const pair = comparePolicies(model);
+    return {
+      fixed: pair.fixed.ends.delivered,
+      adaptive: pair.adaptive.ends.delivered,
+      delta: pair.delta,
+    };
+  },
+);
+register(
+  "simstack_experiment",
+  "Rank changes to a numeric model, then evaluate baseline and selected inputs on fresh paired trials. Start with the staffing example. Results depend on assumptions.",
+  { spec: object },
+  ({ spec }) => {
+    const { ranked, sensitivity, check } = experiment(spec);
+    return { tested: ranked.length, top: ranked.slice(0, 5), sensitivity, check };
+  },
+);
+await server.connect(new StdioServerTransport());

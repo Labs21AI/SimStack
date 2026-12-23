@@ -14,6 +14,12 @@ revise the model in conversation. Try the service queue example without
 a key or use another assistant by copying prompts.
 [Conversation guide and provider API](docs/conversations.md)
 
+## Connect your assistant
+
+[Set up the optional local MCP server](mcp/README.md) to let an assistant
+load examples, run models, compare routing policies and test decisions.
+The standalone builder and core runtime still work without npm packages.
+
 ## Run an experiment from the terminal
 
 With Node.js 20+ in a checkout, run
