@@ -18,6 +18,13 @@ function parseDraft(raw) {
   } catch {
     throw Error("Expected JSON only. Remove any surrounding prose or code fences.");
   }
+  const { assumptions, model } = draftEnvelope(data);
+  const fields = ["version", "name", "steps", "unit", "runs", "seed", "metric", "states", "rules"];
+  if (Object.keys(model).some((k) => !fields.includes(k))) throw Error("Unexpected draft fields.");
+  compile(model);
+  return { assumptions, model };
+}
+function draftEnvelope(data) {
   const { assumptions, model } = data ?? {};
   if (
     !Array.isArray(assumptions) ||
@@ -27,16 +34,11 @@ function parseDraft(raw) {
   )
     throw Error("Include 1–8 short assumptions.");
   if (!model || typeof model !== "object") throw Error("Missing model.");
-  const fields = ["version", "name", "steps", "unit", "runs", "seed", "metric", "states", "rules"];
-  if (
-    Object.keys(model).some((k) => !fields.includes(k)) ||
-    Object.keys(data).some((k) => !["assumptions", "model"].includes(k))
-  )
+  if (Object.keys(data).some((k) => !["assumptions", "model"].includes(k)))
     throw Error("Unexpected draft fields.");
-  compile(model);
   return { assumptions, model };
 }
 async function draftModel(description, generate) {
   return parseDraft(await generate(draftPrompt(description)));
 }
-export { draftPrompt, parseDraft, draftModel };
+export { draftEnvelope, draftPrompt, parseDraft, draftModel };

@@ -154,6 +154,11 @@ The seed replays a configuration. Different numbers of channels change the rando
 stream, so a difference between two sample paths is not a causal estimate.
 Scenario text is descriptive and does not change these probabilities.
 
+## Conversational builder
+
+[Build and revise numeric or queue models](../docs/conversations.md)
+using **Build with AI**. Choose **Try queue example** to start offline.
+
 ## Optional OpenAI analysis
 
 From the repository root, run `python3 builder/launch.py` (Windows: `py builder/launch.py`).

@@ -13,6 +13,20 @@ import launch
 
 def offline(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    page.click("#chat")
+    page.click("#demoChat")
+    page.locator("#proposal").get_by_text("Run preview").click()
+    assert "17 min average wait" in page.inner_text("#proposal")
+    page.fill("#message","Add a server")
+    page.click("#copyChat")
+    assert '"meanWait":17' in page.input_value("#chatPrompt")
+    page.fill("#chatJSON",json.dumps({"reply":"Added","draft":{"assumptions":["Three servers"],
+        "model":{"version":"queue-1","servers":3,"batches":[[0,30,2,5],[30,10,0,4]]}}}))
+    page.click("#pasteChat")
+    page.wait_for_selector('#proposal:has-text("3 servers")')
+    assert "17 min average wait" not in page.inner_text("#proposal")
+    page.click("#clearChat")
+    page.click("#close")
     page.click("#experiment")
     page.click("#sweep")
     assert "24 combinations" in page.inner_text("#labOut")
@@ -195,6 +209,43 @@ def local(page):
             assert page.request.post(url + "/analyze", data={}).status == 403
             page.goto(url)
             sample = Path("examples/draft.json").read_text()
+            assert page.request.post(url + "/chat", data={}).status == 403
+            with patch.object(launch, "converse", side_effect=[
+                '{"reply":"How much cash?"}',
+                json.dumps({"reply":"Review these assumptions","draft":json.loads(sample)}),
+                '{"reply":"Bad proposal","draft":{}}',
+                '{"reply":"Results reviewed"}',
+            ]) as chat:
+                page.click("#chat")
+                page.fill("#chatKey", "dummy-key")
+                for message, expected in [("Cash flow", "How much cash?"), ("50000", "Review these assumptions")]:
+                    page.fill("#message", message)
+                    page.click("#sendChat")
+                    page.wait_for_selector(f'#thread:has-text("{expected}")')
+                assert "How much cash?" in chat.call_args.args[1]
+                page.locator("#proposal").get_by_text("Run preview").click()
+                assert "Final cash" in page.inner_text("#proposal")
+                page.fill("#message","revise")
+                page.click("#sendChat")
+                page.wait_for_selector('#feedback:has-text("assumptions")')
+                assert "Final cash" in page.inner_text("#proposal")
+                page.fill("#message","explain")
+                page.click("#sendChat")
+                page.wait_for_selector('#thread:has-text("Results reviewed")')
+                assert '"mean":' in chat.call_args.args[1]
+                assert "dummy-key" not in chat.call_args.args[1]
+                with page.expect_download() as saved:
+                    page.locator("#proposal").get_by_text("Save model").click()
+                assert json.loads(saved.value.path().read_text()) == json.loads(sample)["model"]
+                page.click("#close")
+                page.click("#chat")
+                assert not page.input_value("#chatKey")
+                assert "Results reviewed" in page.inner_text("#thread")
+                page.click("#undoChat")
+                assert "Results reviewed" not in page.inner_text("#thread")
+                page.locator("#proposal").get_by_text("Replace Advanced model").click()
+                assert page.evaluate("m") == json.loads(sample)["model"]
+                page.reload()
             with patch.object(launch, "generate", return_value=sample) as generate:
                 page.click("#describe")
                 page.fill("#idea", "budget")
