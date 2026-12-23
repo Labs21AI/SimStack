@@ -22,6 +22,13 @@ adaptive routing. A competing-source test shows where adaptive routing loses.
 [Two thermostats competing for heat](examples/thermostats.mjs) ·
 [Report a model issue](https://github.com/Labs21AI/SimStack/issues/new?template=model-feedback.md)
 
+## Compare decision inputs
+
+Run `node core/cli.mjs experiment examples/staffing.json --summary` or choose
+**Experiments → Compare** in the builder. Test 24 price and staffing choices,
+see which input matters most around the baseline, and check the selected
+choice on fresh trials. [Build your own experiment](docs/experiments.md).
+
 ## Visual builder
 
 [Open the builder guide](builder/README.md) or download [SimStack.html](builder/SimStack.html)

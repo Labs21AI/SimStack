@@ -943,6 +943,45 @@
       color: var(--mint);
       border-color: #327b61;
     }
+    dialog:has(#lab) {
+      width: min(680px, 94vw);
+    }
+    .labrow {
+      display: flex;
+      align-items: end;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .labrow label,
+    .labrow .panel {
+      flex: 1;
+      min-width: 120px;
+      margin: 0;
+    }
+    .labrow .panel {
+      padding: 14px;
+      color: var(--mint);
+      overflow-wrap: anywhere;
+    }
+    #lab pre {
+      max-height: 180px;
+      overflow: auto;
+    }
+    #lab summary {
+      color: var(--mint);
+      cursor: pointer;
+    }
+    #labOut {
+      margin-top: 20px;
+      overflow-wrap: anywhere;
+    }
+    #labOut button {
+      margin: 6px 8px 0 0;
+    }
+    #switcher #experiment {
+      color: var(--mint);
+    }
   </style>
   <header>
     <div class="brand">
@@ -971,6 +1010,7 @@
       <button id="guided">◇ &nbsp; Connected world</button
       ><button id="audience">◎ &nbsp; Social reach</button><button id="popButton">People</button
       ><button id="expert">ƒ &nbsp; Advanced</button> <button id="describe">✦ Describe</button>
+      <button id="experiment">Experiments</button>
     </div>
     <section id="population" hidden>
       <div class="layout">
@@ -2212,6 +2252,108 @@
     }
     async function draftModel(description, generate) {
       return parseDraft(await generate(draftPrompt(description)));
+    }
+
+    // Each trial restarts its own stream. Branch-dependent draws can diverge within a trial.
+    function trialStream(seed, index) {
+      let x = (seed + Math.imul(index + 1, 0x9e3779b9)) >>> 0;
+      return () => {
+        x = (x + 0x6d2b79f5) >>> 0;
+        let t = Math.imul(x ^ (x >>> 15), 1 | x);
+        t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+    function experiment(spec) {
+      const { model: m, axes, direction = "max", goal } = spec;
+      const steps = compile(m);
+      if (
+        m.runs < 2 ||
+        !Number.isFinite(goal) ||
+        !["max", "min"].includes(direction) ||
+        !Array.isArray(axes) ||
+        axes.length < 1 ||
+        axes.length > 3
+      )
+        throw Error("Use 2+ runs, a numeric goal, min or max, and one to three axes.");
+      const initial = Object.fromEntries(m.states);
+      const names = new Set();
+      const choices = axes.map(({ state, values }) => {
+        if (
+          !Object.hasOwn(initial, state) ||
+          typeof state !== "string" ||
+          names.has(state) ||
+          !Array.isArray(values) ||
+          !values.length ||
+          values.length > 20 ||
+          !values.every(Number.isFinite)
+        )
+          throw Error("Choose distinct starting states with 1–20 numeric values each.");
+        names.add(state);
+        return [...new Set([initial[state], ...values])];
+      });
+      const count = choices.reduce((a, b) => a * b.length, 1);
+      if (count > 125 || (count + 2) * m.steps * m.runs * (m.states.length + m.rules.length) > 8000000)
+        throw Error("Reduce the grid, steps or runs. Limit: 125 combinations and 8 million updates.");
+      const baseline = Object.fromEntries(axes.map((a) => [a.state, initial[a.state]]));
+      let grid = [{}];
+      choices.forEach((values, i) => {
+        grid = grid.flatMap((point) => values.map((v) => ({ ...point, [axes[i].state]: v })));
+      });
+      const sign = direction === "max" ? 1 : -1;
+      function samples(point, offset) {
+        const results = [];
+        for (let i = 0; i < m.runs; i++) {
+          const s = { ...initial, ...point, random: trialStream(m.seed, offset + i) };
+          for (s.tick = 1; s.tick <= m.steps; s.tick++) for (const update of steps) update(s);
+          results.push(s[m.metric]);
+        }
+        return results;
+      }
+      const mean = (row) => row.reduce((sum, x) => sum + x / row.length, 0);
+      function describe(point, row) {
+        const sorted = row.slice().sort((a, b) => a - b);
+        const at = (q) => sorted[Math.ceil(q * m.runs) - 1];
+        const avg = mean(row);
+        if (!Number.isFinite(avg)) throw Error("Reduce input magnitudes.");
+        return {
+          point,
+          mean: avg,
+          p10: at(0.1),
+          p90: at(0.9),
+          goalRate: row.filter((x) => sign * (x - goal) >= 0).length / m.runs,
+        };
+      }
+      const ranked = grid
+        .map((point) => describe(point, samples(point, 0)))
+        .sort((a, b) => sign * (b.mean - a.mean));
+      const sensitivity = axes
+        .map(({ state }) => {
+          const means = ranked
+            .filter(({ point }) =>
+              axes.every((a) => a.state === state || point[a.state] === baseline[a.state]),
+            )
+            .map((r) => r.mean);
+          return { state, range: Math.max(...means) - Math.min(...means) };
+        })
+        .sort((a, b) => b.range - a.range);
+      const best = ranked[0].point;
+      const base = samples(baseline, m.runs),
+        chosen = samples(best, m.runs);
+      const diffs = chosen.map((x, i) => sign * (x - base[i]));
+      const improvement = mean(diffs);
+      const standardError = Math.sqrt(
+        diffs.reduce((s, d) => s + (d - improvement) ** 2, 0) / (m.runs * (m.runs - 1)),
+      );
+      if (![improvement, standardError, ...sensitivity.map((s) => s.range)].every(Number.isFinite))
+        throw Error("Reduce input magnitudes.");
+      const check = {
+        baseline: describe(baseline, base),
+        selected: describe(best, chosen),
+        improvement,
+        standardError,
+      };
+      return { spec: structuredClone(spec), ranked, sensitivity, check };
     }
     // END EMBEDDED ENGINE
     function model(name, unit, steps, metric, states, rules, runs = 100) {
@@ -3735,6 +3877,215 @@
         } finally {
           send.disabled = false;
         }
+      };
+    };
+
+    const staffing = {
+      model: {
+        version: 1,
+        name: "Service desk contribution",
+        unit: "days",
+        steps: 30,
+        runs: 250,
+        seed: 42,
+        metric: "profit",
+        states: [
+          ["staff", 3],
+          ["price", 45],
+          ["requests", 0],
+          ["profit", 0],
+        ],
+        rules: [
+          ["set", "requests", "max(0, uniform(22, 46) - (price - 45) * 0.9)"],
+          ["add", "profit", "min(requests, staff * 10) * (price - 8) - staff * 175"],
+        ],
+      },
+      axes: [
+        { state: "staff", values: [2, 3, 4, 5] },
+        { state: "price", values: [40, 45, 50, 55, 60, 65] },
+      ],
+      direction: "max",
+      goal: 17000,
+    };
+    $("experiment").onclick = () => {
+      dialog(
+        "Compare decisions",
+        `<section id="lab">
+ <p>Vary starting values. Rank by average final output, then check the winner on new trials.</p>
+ <div class="labrow"><label>Model<select id="modelPick"><option value="demo">Staffing & pricing example</option></select></label>
+ <label>Objective<select id="sense"><option value="max">Maximize</option><option value="min">Minimize</option></select></label></div>
+ <div class="labrow"><label>Track<select id="measure"></select></label><label>Goal<input type="number" id="threshold" step="any"></label><label>Trials per setting<input id="trials" type="number" min="2" max="1000"></label></div>
+ <details><summary>Model assumptions and rules</summary><p id="labNote"></p><pre id="labRules"></pre></details>
+ <details><summary>How do I read the results?</summary>
+ <p>Track sets the final value to compare. The objective ranks averages. Goal counts how often a trial reaches or beats your target, without changing the ranking.</p>
+ <p>P10 to P90 covers roughly the middle 80% of simulated outcomes. Paired standard error measures sampling noise in the average improvement. Both depend on your assumptions.</p></details>
+ <div id="axes"></div><p>Enter comma-separated choices. Current values are always included.</p>
+ <div class="row"><button id="plusAxis">＋ Input</button><button class="primary" id="sweep">Compare</button></div>
+ <div id="labOut" role="status"></div></section>`,
+      );
+      if (screen === "rules")
+        $("modelPick").add(new Option("Current Advanced model", "current", true, true));
+      let source;
+      const wipe = () => $("labOut").replaceChildren();
+      function addAxis(axis) {
+        const row = element("div");
+        row.className = "labrow";
+        const names = source.states.map(([key]) => key);
+        const used = [...$("axes").querySelectorAll("select")].map((s) => s.value);
+        const selected = axis?.state ?? names.find((n) => !used.includes(n));
+        if (!selected || used.length >= 3) return;
+        const label = element("label", "Starting state"),
+          numbers = element("label", "Values");
+        const pick = control("State to vary", selected, () => {}, names);
+        const input = control("Trial values", "", () => {});
+        const reset = () => {
+          const base = source.states.find(([key]) => key === pick.value)[1];
+          input.value = [base - 1, base, base + 1].join(", ");
+        };
+        reset();
+        if (axis) input.value = axis.values.join(", ");
+        pick.oninput = reset;
+        input.oninput = null;
+        label.append(pick);
+        numbers.append(input);
+        row.append(
+          label,
+          numbers,
+          button("×", "Remove input", () => {
+            row.remove();
+            wipe();
+          }),
+        );
+        $("axes").append(row);
+      }
+      function setup() {
+        wipe();
+        const demo = $("modelPick").value === "demo";
+        source = structuredClone(demo ? staffing.model : m);
+        $("labNote").textContent = demo
+          ? "Synthetic 30-day model. Each worker handles 10 requests/day at $175/day. Variable cost is $8 per request. Raising price by $1 reduces assumed demand by 0.9 requests/day. Fractional volumes are allowed."
+          : "Check the initial values and rule order below. Choose controllable inputs, not the output you want to improve.";
+        $("labRules").textContent = JSON.stringify(source, null, 2);
+        $("measure").replaceChildren(
+          ...source.states.map(([id]) => new Option(id, id, false, id === source.metric)),
+        );
+        $("threshold").value = demo ? staffing.goal : 0;
+        $("trials").value = Math.max(2, source.runs);
+        $("axes").replaceChildren();
+        if (demo) staffing.axes.forEach(addAxis);
+        else addAxis();
+      }
+      $("modelPick").onchange = setup;
+      $("plusAxis").onclick = () => {
+        addAxis();
+        wipe();
+      };
+      $("lab").oninput = wipe;
+      setup();
+      $("sweep").onclick = () => {
+        const output = $("labOut");
+        wipe();
+        try {
+          const axes = [...$("axes").children].map((row) => ({
+            state: row.querySelector("select").value,
+            values: row
+              .querySelector("input")
+              .value.split(",")
+              .map((t) => (t.trim() ? Number(t) : NaN)),
+          }));
+          const model = { ...source, metric: $("measure").value, runs: $("trials").valueAsNumber };
+          const spec = { model, axes, direction: $("sense").value, goal: $("threshold").valueAsNumber };
+          const r = experiment(spec),
+            { baseline, selected, improvement, standardError } = r.check;
+          const point = (row) =>
+            Object.entries(row.point)
+              .map(([id, value]) => id + " = " + pretty(value))
+              .join(" · ");
+          output.append(
+            element("h2", point(selected)),
+            element(
+              "p",
+              r.ranked.length +
+                " combinations tested. Separate check on " +
+                model.runs +
+                " new trials per setting.",
+            ),
+          );
+          const stats = element("div");
+          stats.className = "labrow";
+          for (const [label, x] of [
+            ["Baseline", baseline.mean],
+            ["Selected", selected.mean],
+            ["Improvement", improvement],
+          ]) {
+            const box = element("div");
+            box.className = "panel";
+            box.append(element("small", label), element("h2", pretty(x)));
+            stats.append(box);
+          }
+          output.append(
+            stats,
+            element(
+              "p",
+              "Selected P10–P90: " +
+                pretty(selected.p10) +
+                " to " +
+                pretty(selected.p90) +
+                ". Goal reached: " +
+                (baseline.goalRate * 100).toFixed(1) +
+                "% → " +
+                (selected.goalRate * 100).toFixed(1) +
+                "%. Paired standard error: " +
+                pretty(standardError) +
+                ".",
+            ),
+            element("h3", "One input at a time"),
+            element("p", "Range of average " + model.metric + " with other inputs held at baseline."),
+          );
+          for (const s of r.sensitivity) {
+            const bar = element("div");
+            bar.className = "track";
+            const fill = element("div");
+            fill.style.background = "var(--mint)";
+            fill.style.width = (100 * s.range) / (r.sensitivity[0].range || 1) + "%";
+            bar.append(fill);
+            output.append(element("b", s.state + " · " + pretty(s.range)), bar);
+          }
+          const details = element("details");
+          details.append(element("summary", "Search results · ordered by mean"));
+          for (const item of r.ranked)
+            details.append(element("div", point(item) + " → " + pretty(item.mean)));
+          output.append(
+            details,
+            element(
+              "p",
+              "Only the tested values were considered. Trial variation does not cover errors in the assumptions.",
+            ),
+          );
+          output.append(
+            button("Export results", "Export results", () => download(r, "SimStack-experiment.json")),
+            button("Review model", "Review model", () => {
+              const copy = structuredClone(model);
+              for (const pair of copy.states)
+                if (Object.hasOwn(selected.point, pair[0])) pair[1] = selected.point[pair[0]];
+              output.replaceChildren(
+                element(
+                  "p",
+                  "This replaces the Advanced draft with the selected settings. Regular runs use a different random stream.",
+                ),
+                button("Load selected into Advanced", "Load selected into Advanced", () => {
+                  $("modal").close();
+                  m = copy;
+                  last = null;
+                  mode(true);
+                }),
+              );
+            }),
+          );
+        } catch (e) {
+          output.textContent = e.message;
+        }
+        output.scrollIntoView({ block: "start" });
       };
     };
 

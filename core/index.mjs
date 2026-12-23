@@ -4,3 +4,4 @@ export { runAgents } from "./agents.mjs";
 export { runWorldModel, comparePolicies } from "./world.mjs";
 export { runPopulation, validatePopulation } from "./population.mjs";
 export { draftPrompt, parseDraft, draftModel } from "./draft.mjs";
+export { experiment } from "./experiments.mjs";
