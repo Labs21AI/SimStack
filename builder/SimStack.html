@@ -1,0 +1,1005 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>SimStack • Scenario builder</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: dark;
+      --bg: #080b0e;
+      --panel: #101419;
+      --line: #252c33;
+      --muted: #9da9b6;
+      --mint: #4af2ad;
+      --ink: #f3f6fa;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font:
+        14px/1.5 Inter,
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Arial,
+        sans-serif;
+    }
+    button,
+    input,
+    select,
+    textarea {
+      font: inherit;
+      color: inherit;
+      background: #151b21;
+      border: 1px solid #303840;
+      border-radius: 9px;
+      padding: 9px 13px;
+      min-width: 0;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button {
+      font-weight: 550;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    button:hover {
+      background: #20292f;
+      border-color: #57706b;
+    }
+    :focus-visible {
+      outline: 2px solid var(--mint);
+      outline-offset: 2px;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: wait;
+    }
+    header,
+    nav,
+    .row,
+    .brand,
+    .entry,
+    .heading {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header {
+      height: 70px;
+      border-bottom: 1px solid var(--line);
+      padding: 0 4vw;
+    }
+    .brand {
+      font-size: 21px;
+      letter-spacing: -1px;
+      font-weight: 750;
+      gap: 9px;
+    }
+    .brand svg {
+      color: var(--mint);
+    }
+    nav {
+      margin-left: auto;
+    }
+    small,
+    p,
+    .muted {
+      color: var(--muted);
+    }
+    small {
+      font-size: 12px;
+    }
+    p {
+      margin: 6px 0 15px;
+    }
+    h1,
+    h2,
+    h3 {
+      margin: 0;
+      line-height: 1.2;
+      letter-spacing: -0.035em;
+    }
+    h1 {
+      font-size: clamp(25px, 3vw, 38px);
+    }
+    h2 {
+      font-size: 19px;
+    }
+    main {
+      width: min(92%, 1480px);
+      margin: 26px auto;
+    }
+    .tag {
+      font:
+        600 11px/1.5 ui-monospace,
+        monospace;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .green {
+      color: var(--mint);
+    }
+    .heading {
+      margin: 7px 0 22px;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .primary {
+      color: #042619;
+      background: var(--mint);
+      border: 0;
+      padding: 13px 22px;
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .primary:hover {
+      background: #91ffd1;
+    }
+    .panel,
+    aside,
+    dialog {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--panel);
+    }
+    aside,
+    .panel,
+    .heading > .row {
+      min-width: 0;
+    }
+    aside {
+      padding: 18px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 239px 1fr;
+      gap: 16px;
+    }
+    .entry {
+      width: 100%;
+      justify-content: start;
+      padding: 10px 12px;
+      margin: 8px 0;
+      background: #151a20;
+      border: 1px solid #2b323a;
+      cursor: grab;
+    }
+    .entry b {
+      margin-left: auto;
+      font-size: 18px;
+      font-weight: 400;
+      color: var(--muted);
+    }
+    .entry.active {
+      border-color: #2b5949;
+      background: #122720;
+    }
+    .entry.active b {
+      color: var(--mint);
+    }
+    .icon {
+      width: 29px;
+      height: 29px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      font: 800 21px Arial;
+      border-radius: 8px;
+      color: white;
+      background: var(--color);
+    }
+    .bar {
+      padding: 15px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--line);
+    }
+    .canvas {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr 1fr;
+      align-items: center;
+      gap: 9%;
+      position: relative;
+      padding: 32px 5%;
+      min-height: 345px;
+      background:
+        radial-gradient(ellipse at center, #1d58451f, transparent 70%),
+        radial-gradient(#263038 1px, transparent 1px) 0 0/18px 18px,
+        #0b1014;
+      border-radius: 0 0 16px 16px;
+    }
+    .over {
+      outline: 2px dashed var(--mint);
+      outline-offset: -6px;
+    }
+    #wires {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .node,
+    .channel {
+      position: relative;
+      border: 1px solid #3a474e;
+      background: #141c22;
+      border-radius: 13px;
+      box-shadow: 0 8px 24px #0004;
+    }
+    .node {
+      padding: 18px;
+      display: grid;
+      gap: 8px;
+      min-width: 0;
+    }
+    .node svg {
+      color: var(--mint);
+    }
+    .node strong {
+      font-size: clamp(18px, 2vw, 29px);
+      letter-spacing: -1px;
+    }
+    .node input {
+      width: 100%;
+      padding: 5px 7px;
+      font-size: clamp(16px, 1.6vw, 24px);
+      font-weight: bold;
+    }
+    #sink {
+      background: linear-gradient(145deg, #123329, #101c1d);
+      border-color: #326953;
+    }
+    .channel {
+      display: flex;
+      align-items: center;
+      padding: 11px;
+      gap: 10px;
+    }
+    .channel span {
+      flex: 1;
+    }
+    .channel button {
+      padding: 3px 6px;
+      background: none;
+      border: none;
+      color: #abb6c1;
+      font-size: 19px;
+    }
+    .channel button:hover {
+      color: white;
+      background: #283139;
+    }
+    #channels {
+      display: grid;
+      gap: 13px;
+      min-width: 0;
+    }
+    #channels:empty:after {
+      content: "Drop a platform here";
+      padding: 30px;
+      border: 1px dashed #638e80;
+      text-align: center;
+      background: #152320;
+      border-radius: 12px;
+    }
+    #config {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 15px 20px;
+      border-top: 1px solid var(--line);
+    }
+    #config label {
+      flex: 1;
+      min-width: 98px;
+    }
+    label {
+      display: grid;
+      gap: 5px;
+      font-size: 13px;
+      color: #c1cbd5;
+    }
+    label input,
+    label select,
+    textarea {
+      width: 100%;
+      color: white;
+    }
+    #result {
+      margin-top: 18px;
+      overflow: hidden;
+    }
+    .report {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr;
+      gap: 26px;
+      padding: 22px;
+    }
+    #chart svg {
+      width: 100%;
+      display: block;
+    }
+    #chart {
+      min-width: 0;
+    }
+    .track {
+      height: 6px;
+      background: #242d34;
+      border-radius: 3px;
+      overflow: hidden;
+      margin: 7px 0 14px;
+    }
+    .track div {
+      height: 100%;
+    }
+    dialog {
+      padding: 24px;
+      color: white;
+      width: min(440px, 94vw);
+    }
+    dialog::backdrop {
+      background: #000a;
+      backdrop-filter: blur(5px);
+    }
+    dialog label {
+      margin: 16px 0;
+    }
+    dialog .row,
+    .spread {
+      justify-content: space-between;
+    }
+    #status {
+      margin: 12px 0;
+      color: #ffd08b;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    #analysis {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    #title {
+      overflow-wrap: anywhere;
+    }
+    footer {
+      margin: 18px 0 36px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    @media (max-width: 1040px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+      #library {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+        gap: 6px;
+      }
+      .entry {
+        margin: 0;
+        padding: 7px;
+        gap: 6px;
+      }
+      .entry {
+        width: auto;
+        flex: none;
+      }
+      aside {
+        padding: 12px 16px;
+      }
+    }
+    @media (max-width: 720px) {
+      header {
+        height: 60px;
+      }
+      header .tag,
+      .desktop {
+        display: none;
+      }
+      nav {
+        gap: 5px;
+      }
+      button {
+        padding: 8px;
+        font-size: 13px;
+      }
+      .canvas {
+        grid-template-columns: 1fr;
+        gap: 22px;
+        padding: 18px;
+      }
+      .node {
+        grid-template-columns: auto 1fr 100px;
+        align-items: center;
+        padding: 12px;
+      }
+      .node small {
+        display: none;
+      }
+      #channels {
+        gap: 7px;
+      }
+      #channels:before,
+      #channels:after {
+        content: "";
+        height: 22px;
+        width: 1px;
+        background: var(--mint);
+        position: absolute;
+        left: 50%;
+        transform: translateY(-100%);
+      }
+      #channels:after {
+        bottom: -44px;
+      }
+      #channels {
+        position: relative;
+      }
+      #wires {
+        display: none;
+      }
+      .report {
+        grid-template-columns: 1fr;
+        padding: 15px;
+      }
+      main {
+        margin: 16px auto;
+      }
+      .heading > .row {
+        width: 100%;
+        justify-content: space-between;
+      }
+      #config {
+        gap: 9px;
+        padding: 12px;
+      }
+      #config label {
+        min-width: 42%;
+      }
+      .bar {
+        padding: 12px;
+      }
+    }
+  </style>
+  <header>
+    <div class="brand">
+      <svg width="30" height="30" viewBox="0 0 30 30" fill="currentColor">
+        <path d="M1 8 15 1 29 8 15 15Z" />
+        <path d="m1 12 14 7 14-7v5l-14 7-14-7Z" opacity=".75" />
+        <path d="m1 20 14 7 14-7v3l-14 7-14-7Z" opacity=".4" /></svg
+      >SimStack
+    </div>
+    <span class="tag">/ &nbsp; Builder</span>
+    <nav><button id="templates">Templates</button><button id="settings">⚙︎ Settings</button></nav>
+  </header>
+  <main>
+    <div class="tag green">Scenario builder</div>
+    <div class="heading">
+      <div class="row">
+        <h1 id="title"></h1>
+        <button id="edit" aria-label="Edit scenario">✎</button>
+      </div>
+      <div class="row">
+        <span class="muted" id="mode">Local · No key required</span
+        ><button id="run" class="primary">▶︎ &nbsp;Run simulation</button>
+      </div>
+    </div>
+    <div class="layout">
+      <aside>
+        <h2>Platform blocks</h2>
+        <p>Drag or tap to add.</p>
+        <div id="library"></div>
+        <small class="desktop">Select a checked block again to remove it.</small>
+      </aside>
+      <section class="panel">
+        <div class="bar">
+          <div class="row"><span class="green">◉</span><b>Distribution map</b></div>
+          <small id="summary"></small><button id="clear">Clear channels</button>
+        </div>
+        <div class="canvas" id="canvas">
+          <svg id="wires" aria-hidden="true"></svg>
+          <div id="source" class="node">
+            <svg
+              width="30"
+              height="30"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              viewBox="0 0 24 24"
+            >
+              <circle cx="9" cy="7" r="4" />
+              <path d="M2 21v-3a7 6 0 0 1 14 0v3M16 4q7 4 0 7M18 13q5 1 4 8" />
+            </svg>
+            <label for="people" class="tag">Audience</label>
+            <input type="number" id="people" value="10000" min="1" max="1000000" required />
+            <small>Synthetic users</small>
+          </div>
+          <div id="channels"></div>
+          <div class="node" id="sink">
+            <svg
+              width="30"
+              height="30"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              viewBox="0 0 24 24"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <circle cx="12" cy="12" r="6" />
+              <circle cx="12" cy="12" r="2" />
+            </svg>
+            <span class="tag green">Unique reach</span><strong id="total">—</strong
+            ><small id="percent">Run to calculate</small>
+          </div>
+        </div>
+        <div id="config">
+          <label>Duration (days)<input type="number" min="1" max="90" required id="days" /></label>
+          <label
+            >Initial reach (%)<input type="number" min="0" max="100" required id="start" step="0.1"
+          /></label>
+          <label
+            >Reshare chance (%)<input type="number" min="0" max="100" required id="share" step="0.1"
+          /></label>
+          <label
+            >Feed discovery (%)<input type="number" min="0" max="100" required id="discovery" step="0.1"
+          /></label>
+        </div>
+      </section>
+    </div>
+    <div role="status" id="status"></div>
+    <section id="result" class="panel" hidden>
+      <div class="bar">
+        <h2>Simulation report</h2>
+        <div class="row">
+          <button id="ai">✦ AI analysis</button><button id="export">Export JSON ↓</button>
+        </div>
+      </div>
+      <div id="delta" style="padding: 14px 22px 0" class="green"></div>
+      <div class="report">
+        <div id="chart"></div>
+        <div>
+          <div class="tag">First contact by channel</div>
+          <p id="caption"></p>
+          <div id="bars"></div>
+        </div>
+      </div>
+      <div id="analysis" style="padding: 0 20px 16px" aria-live="polite"></div>
+    </section>
+    <footer>
+      <details>
+        <summary>How this simulation works</summary>
+        <p>
+          Each person can be reached once. Initial reach seeds the audience on day zero. Each day,
+          unreached people have a chance of seeing the story on each selected platform via feed discovery
+          or reshares from yesterday’s new audience. Platform weights scale both chances. The first
+          successful channel gets credit, in randomized order per person. Day zero has no channel
+          attribution.
+        </p>
+        <p>
+          Weights and rates are illustrative assumptions, not measured platform data. All users are
+          eligible for all active platforms. Text provides context for the optional AI report only.
+          Comparisons use one sample per configuration. Changes in platform count also change random draw
+          order. Try other seeds before drawing conclusions. This models exposure to a story, not
+          beliefs, military events or real-world outcomes.
+        </p>
+      </details>
+    </footer>
+  </main>
+  <dialog id="modal">
+    <div class="row spread">
+      <h2 id="heading"></h2>
+      <button id="close" aria-label="Close">×</button>
+    </div>
+    <div id="body"></div>
+  </dialog>
+  <script>
+    "use strict";
+    const $ = (id) => document.getElementById(id);
+    const platforms = {
+      Facebook: ["f", "#3279ed", 1],
+      Instagram: ["◎", "#ce4689", 1.15],
+      TikTok: ["♪", "#097f87", 1.4],
+      X: ["𝕏", "#646e82", 1.25],
+      WhatsApp: ["✆︎", "#148d61", 0.7],
+      YouTube: ["▶︎", "#e54152", 0.85],
+    };
+    const presets = [
+      [
+        "World war news",
+        "A breaking report of a fictional world war spreads online.",
+        10000,
+        14,
+        1,
+        24,
+        1,
+        ["Facebook", "Instagram", "TikTok"],
+      ],
+      ["Product launch", "A new product goes on sale.", 5000, 7, 2, 16, 0.6, ["Instagram", "YouTube"]],
+      [
+        "Community alert",
+        "A local transit disruption is announced.",
+        25000,
+        5,
+        5,
+        35,
+        2,
+        ["WhatsApp", "Facebook"],
+      ],
+      ["Custom scenario", "", 10000, 10, 1, 15, 1, []],
+    ];
+    const fields = ["people", "days", "start", "share", "discovery"];
+    const fmt = (x) => x.toLocaleString("en-US");
+    const icon = (id) =>
+      '<i class="icon" style="--color:' + platforms[id][1] + '">' + platforms[id][0] + "</i>";
+    let active,
+      weights,
+      context,
+      report,
+      previous,
+      seed = 42;
+    function invalidate() {
+      report = null;
+      $("result").hidden = true;
+      $("total").textContent = "—";
+      $("percent").textContent = "Run to calculate";
+      $("analysis").textContent = "";
+      $("status").textContent = "";
+    }
+    function preset([name, description, ...values]) {
+      $("title").textContent = name;
+      previous = null;
+      context = description;
+      fields.forEach((key, i) => ($(key).value = values[i]));
+      active = new Set(values[5]);
+      weights = Object.fromEntries(Object.entries(platforms).map(([k, v]) => [k, v[2]]));
+      render();
+    }
+    function dialog(title, html) {
+      $("heading").textContent = title;
+      $("body").innerHTML = html;
+      $("modal").showModal();
+    }
+    $("close").onclick = () => $("modal").close();
+    $("templates").onclick = () => {
+      dialog("Start from a template", "<p>Choosing a template replaces this scenario.</p>");
+      for (const p of presets) {
+        const b = document.createElement("button");
+        b.className = "entry";
+        b.textContent = p[0] + " · " + fmt(p[2]) + " users";
+        b.onclick = () => {
+          preset(p);
+          $("modal").close();
+        };
+        $("body").append(b);
+      }
+    };
+    $("edit").onclick = () => {
+      dialog(
+        "Scenario details",
+        '<label>Name<input id="name" maxlength="70"></label><label>Context for optional AI report<textarea rows="4" id="context" maxlength="1500"></textarea></label><button id="save">Save changes</button>',
+      );
+      $("name").value = $("title").textContent;
+      $("context").value = context;
+      $("save").onclick = () => {
+        $("title").textContent = $("name").value.trim() || "Untitled scenario";
+        context = $("context").value;
+        invalidate();
+        $("modal").close();
+      };
+    };
+    function change(id) {
+      if (active.has(id)) active.delete(id);
+      else active.add(id);
+      render();
+    }
+    function render() {
+      invalidate();
+      $("summary").textContent = active.size + " / 6 platforms";
+      $("library").replaceChildren();
+      $("channels").replaceChildren();
+      for (const id in platforms) {
+        const b = document.createElement("button");
+        b.draggable = true;
+        b.className = "entry" + (active.has(id) ? " active" : "");
+        b.setAttribute("aria-pressed", active.has(id));
+        b.innerHTML = icon(id) + id + "<b>" + (active.has(id) ? "✓" : "+") + "</b>";
+        b.onclick = () => {
+          change(id);
+          $("library").children[Object.keys(platforms).indexOf(id)].focus({ preventScroll: true });
+        };
+        b.ondragstart = (e) => e.dataTransfer.setData("text/plain", id);
+        $("library").append(b);
+      }
+      for (const id of active) {
+        const el = document.createElement("div");
+        el.className = "channel";
+        el.innerHTML =
+          icon(id) +
+          "<span>" +
+          id +
+          "<br><small>" +
+          weights[id] +
+          '× reach</small></span><button aria-label="Adjust ' +
+          id +
+          '">⚙︎</button><button aria-label="Remove ' +
+          id +
+          '">×</button>';
+        el.lastChild.onclick = () => change(id);
+        el.querySelector("button").onclick = () => {
+          dialog(
+            id,
+            '<label>Reach multiplier (0–5)<input type="number" min="0" max="5" step="0.01" required id="weight"></label><p>Scales the daily exposure probability. A value of zero disables new contacts.</p><button id="apply">Apply</button>',
+          );
+          $("weight").value = weights[id];
+          $("apply").onclick = () => {
+            if (!$("weight").reportValidity()) return;
+            weights[id] = +$("weight").value;
+            render();
+            $("modal").close();
+          };
+        };
+        $("channels").append(el);
+      }
+      requestAnimationFrame(wires);
+    }
+    function wires() {
+      const box = $("canvas").getBoundingClientRect();
+      let paths = "";
+      function link(from, to) {
+        const a = from.getBoundingClientRect(),
+          b = to.getBoundingClientRect();
+        const x = a.right - box.left,
+          y = a.top + a.height / 2 - box.top,
+          u = b.left - box.left,
+          v = b.top + b.height / 2 - box.top;
+        const mid = (x + u) / 2;
+        paths +=
+          '<path fill="none" stroke="#388f74" stroke-width="1.6" d="M' +
+          x +
+          " " +
+          y +
+          " C" +
+          mid +
+          " " +
+          y +
+          " " +
+          mid +
+          " " +
+          v +
+          " " +
+          u +
+          " " +
+          v +
+          '"/>';
+        for (const [cx, cy] of [
+          [x, y],
+          [u, v],
+        ])
+          paths += '<circle fill="#4af2ad" cx="' + cx + '" cy="' + cy + '" r="3"/>';
+      }
+      for (const el of $("channels").children) {
+        link($("source"), el);
+        link(el, $("sink"));
+      }
+      $("wires").innerHTML = paths;
+    }
+    new ResizeObserver(wires).observe($("canvas"));
+    $("canvas").ondragover = (e) => {
+      e.preventDefault();
+      $("canvas").classList.add("over");
+    };
+    $("canvas").ondragleave = () => $("canvas").classList.remove("over");
+    $("canvas").ondrop = (e) => {
+      e.preventDefault();
+      $("canvas").classList.remove("over");
+      const id = e.dataTransfer.getData("text/plain");
+      if (Object.hasOwn(platforms, id) && !active.has(id)) {
+        active.add(id);
+        render();
+      }
+    };
+    $("clear").onclick = () => {
+      active.clear();
+      render();
+    };
+    for (const key of fields) $(key).oninput = invalidate;
+
+    // Deterministic draws. Each trial of the inner loop represents one unreached person.
+    function simulate({ people, days, start, share, discovery, channels, seed }) {
+      function random() {
+        seed = (seed + 0x6d2b79f5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      }
+      const ids = Object.keys(channels).sort();
+      const first = Object.fromEntries(ids.map((k) => [k, 0]));
+      let fresh = Math.round((people * start) / 100),
+        reached = fresh;
+      const series = [reached];
+      for (let day = 1; day <= days; day++) {
+        const rate = discovery / 100 + ((share / 100) * fresh) / people;
+        const left = people - reached;
+        fresh = 0;
+        if (rate > 0)
+          for (let i = 0; i < left; i++) {
+            // Partial Fisher-Yates shuffle avoids systematic first-channel credit.
+            for (let j = 0; j < ids.length; j++) {
+              const k = j + Math.floor(random() * (ids.length - j));
+              [ids[j], ids[k]] = [ids[k], ids[j]];
+              const id = ids[j];
+              if (random() < Math.min(1, rate * channels[id])) {
+                fresh++;
+                first[id]++;
+                break;
+              }
+            }
+          }
+        reached += fresh;
+        series.push(reached);
+      }
+      return { series, first, reached };
+    }
+    function display({ config, series, first, reached }) {
+      $("result").hidden = false;
+      const comparable =
+        previous &&
+        ["seed", "people", "days", "scenario", "context"].every((k) => previous.config[k] === config[k]);
+      const delta = comparable ? reached - previous.reached : 0;
+      $("delta").textContent = comparable
+        ? (delta > 0 ? "+" : "") +
+          fmt(delta) +
+          " people vs previous run (" +
+          Object.keys(previous.config.channels).join(", ") +
+          ")"
+        : "Change a platform or rate and run again to compare reach.";
+      previous = report;
+      $("total").textContent = fmt(reached);
+      $("percent").textContent =
+        (Math.round((1000 * reached) / config.people) / 10).toFixed(1) + "% of audience";
+      const points = series
+        .map((n, i) => [8 + (584 * i) / config.days, 144 - (132 * n) / Math.max(reached, 1)].join(","))
+        .join(" ");
+      $("chart").innerHTML =
+        '<div class="row spread"><span class="tag">Cumulative reach</span><b>' +
+        fmt(reached) +
+        " people</b></div>" +
+        '<svg viewBox="0 0 600 155" role="img" aria-label="Unique people reached by day"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#45ffb4" stop-opacity=".3"/><stop offset="1" stop-color="#45ffb4" stop-opacity="0"/></linearGradient></defs>' +
+        '<path stroke="#27343a" d="M8 12H592 M8 78H592 M8 144H592"/><polygon fill="url(#fade)" points="8,144 ' +
+        points +
+        ' 592,144"/><polyline stroke="#4af2ad" stroke-width="3" fill="none" points="' +
+        points +
+        '"/></svg>' +
+        '<div class="row spread"><small>Day 0 · ' +
+        fmt(series[0]) +
+        "</small><small>Day " +
+        config.days +
+        " · " +
+        fmt(reached) +
+        "</small></div>";
+      $("caption").textContent = fmt(reached - series[0]) + " new people · seed " + config.seed;
+      $("bars").innerHTML = Object.entries(first)
+        .sort((a, b) => b[1] - a[1])
+        .map(
+          ([id, n]) =>
+            '<div class="row spread"><span>' +
+            id +
+            "</span><b>" +
+            fmt(n) +
+            '</b></div><div class="track"><div style="background:' +
+            platforms[id][1] +
+            ";width:" +
+            (100 * n) / Math.max(1, reached - series[0]) +
+            '%"></div></div>',
+        )
+        .join("");
+    }
+    $("run").onclick = () => {
+      invalidate();
+      if (!active.size) {
+        $("status").textContent = "Add at least one platform to run.";
+        return;
+      }
+      for (const id of fields) if (!$(id).reportValidity()) return;
+      const config = Object.fromEntries(fields.map((k) => [k, +$(k).value]));
+      if (config.people * config.days * active.size > 30000000) {
+        $("status").textContent =
+          "For a local run, reduce users, days or platforms to stay within 30 million exposure checks.";
+        return;
+      }
+      Object.assign(config, {
+        seed,
+        scenario: $("title").textContent,
+        context,
+        channels: Object.fromEntries([...active].map((id) => [id, weights[id]])),
+      });
+      report = { config, ...simulate(config) };
+      display(report);
+      $("result").scrollIntoView({ behavior: "instant", block: "nearest" });
+    };
+    $("export").onclick = () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
+      );
+      a.download = "SimStack-run.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+    // Only the loopback launcher replaces this marker with its per-session value.
+    const sessionToken = "__LOCAL_SESSION__";
+    const localAI = location.hostname === "127.0.0.1" && sessionToken.length === 64;
+    $("settings").onclick = () => {
+      dialog(
+        "Run settings",
+        '<label>Random seed<input type="number" id="seed" min="0" max="4294967295" required></label><p>Reuse the seed with the same inputs to replay a run.</p><h3>Optional AI report</h3><p id="hint"></p><button id="save">Save settings</button>',
+      );
+      $("hint").textContent = localAI
+        ? "Select AI analysis after a run to use an OpenAI key once."
+        : "For AI analysis, run python builder/launch.py from the repository. Local simulations need no key.";
+      $("seed").value = seed;
+      $("save").onclick = () => {
+        if (!$("seed").reportValidity()) return;
+        if (seed !== +$("seed").value) {
+          seed = +$("seed").value;
+          invalidate();
+        }
+        $("modal").close();
+      };
+    };
+    $("modal").onclose = () => $("body").replaceChildren();
+    $("ai").onclick = () => {
+      if (!localAI) {
+        dialog(
+          "Optional AI report",
+          "<p>Download the repository and run <code>python builder/launch.py</code> to open the AI-enabled local app. Run your scenario there, then choose AI analysis and enter your own OpenAI key.</p><p>Or use Export JSON and share the report with your preferred assistant.</p>",
+        );
+        return;
+      }
+      dialog(
+        "Analyze with OpenAI",
+        '<p>This sends the scenario, context, settings and aggregate results to OpenAI (gpt-4.1-mini). API charges may apply. Your local launcher uses the key for this request only.</p><label>OpenAI API key<input id="key" type="password" autocomplete="off" required></label><button id="send">Send report</button>',
+      );
+      $("send").onclick = async () => {
+        const key = $("key").value.trim();
+        if (!key) return;
+        $("key").value = "";
+        $("modal").close();
+        const current = report;
+        $("ai").disabled = true;
+        $("analysis").textContent = "Analyzing…";
+        try {
+          const response = await fetch("/analyze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Session": sessionToken },
+            body: JSON.stringify({ key, report: current }),
+          });
+          const data = await response.json();
+          if (current === report) $("analysis").textContent = data.text || "No analysis returned.";
+        } catch {
+          if (current === report) $("analysis").textContent = "Could not connect to the local launcher.";
+        } finally {
+          $("ai").disabled = false;
+        }
+      };
+    };
+    preset(presets[0]);
+  </script>
+</html>

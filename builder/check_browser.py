@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: MPL-2.0
+"""Optional end-to-end tests. Run from the repository root with Playwright."""
+import json
+import os
+from pathlib import Path
+from threading import Thread
+from unittest.mock import patch
+
+from playwright.sync_api import sync_playwright
+
+import launch
+
+
+def offline(page):
+    page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    page.click("#run")
+    original = page.evaluate("report")
+    assert original["reached"] == 6485
+    assert sum(original["first"].values()) + original["series"][0] == original["reached"]
+    page.click("#run")
+    assert page.evaluate("report") == original
+    page.evaluate("window.scrollTo(0,0)")
+    page.drag_and_drop("#library button:nth-child(4)", "#canvas")
+    assert page.locator(".channel").count() == 4
+    assert page.is_hidden("#result")
+    page.click("#run")
+    assert "X" in page.evaluate("report.config.channels")
+    assert "previous run" in page.inner_text("#delta")
+    page.click('[aria-label="Remove X"]')
+    page.click('[aria-label="Adjust Facebook"]')
+    page.fill("#weight", "0")
+    page.click("#apply")
+    page.click("#run")
+    assert page.evaluate("report.first.Facebook") == 0
+    page.fill("#start", "100")
+    page.click("#run")
+    assert page.evaluate("report.reached") == 10000
+    page.fill("#start", "0")
+    page.fill("#discovery", "0")
+    page.click("#run")
+    assert page.evaluate("report.reached") == 0
+    page.click("#clear")
+    page.click("#run")
+    assert "Add at least" in page.inner_text("#status")
+    page.click("#templates")
+    page.get_by_text("Product launch", exact=False).first.click()
+    assert page.input_value("#people") == "5000"
+    page.fill("#people", "0")
+    page.click("#run")
+    assert page.is_hidden("#result")
+    page.fill("#people", "5000")
+    for width in [320, 390, 768, 1050, 1440]:
+        page.set_viewport_size({"width": width, "height": 850})
+        page.click("#run")
+        assert page.evaluate("document.documentElement.scrollWidth") == width, width
+
+
+def local(page):
+    with launch.ThreadingHTTPServer(("127.0.0.1", 0), launch.Handler) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}"
+            assert page.request.post(url + "/analyze", data={}).status == 403
+            page.goto(url)
+            page.click("#run")
+            with patch.object(launch, "analyze", return_value="Mock report") as mock:
+                page.click("#ai")
+                page.fill("#key", "dummy-key")
+                page.click("#send")
+                page.wait_for_selector("#analysis:text('Mock report')")
+                mock.assert_called_once_with("dummy-key", page.evaluate("report"))
+            with page.expect_download() as download:
+                page.click("#export")
+            raw = download.value.path().read_text()
+            assert "dummy-key" not in raw
+            assert json.loads(raw) == page.evaluate("report")
+        finally:
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+        page = browser.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.set_default_timeout(5000)
+        offline(page)
+        local(page)
+        browser.close()
+        assert not errors, errors
+        print("Offline and local browser checks passed")

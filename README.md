@@ -8,6 +8,14 @@ is a lucky draw for its competitors too.
 
 Development preview · Python 3.10+ · no runtime dependencies
 
+## Visual builder
+
+[Open the builder guide](builder/README.md) or download [SimStack.html](builder/SimStack.html)
+and open it in a browser. Choose **Run simulation** to try a fictional breaking-news
+scenario with 10,000 synthetic users. Drag in platforms, rerun and compare reach.
+No account, API key or Python install is needed for the simulation.
+The optional local Python launcher adds an AI-generated report.
+
 ## Run from the repository root
 
 ```sh
