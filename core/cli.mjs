@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MPL-2.0
 import { readFileSync } from "node:fs";
-import { execute, runWorldModel, comparePolicies } from "./index.mjs";
+import { execute, runWorldModel, comparePolicies, runPopulation } from "./index.mjs";
 
 const help = `Usage: node core/cli.mjs run|compare|validate FILE [--demand FILE] [--summary]
 Use - for stdin. JSON goes to stdout. Compare requires a connected world.`;
@@ -25,7 +25,11 @@ function main([command, file, ...args]) {
   if (raw.customRank) throw Error("Replay custom rank functions through the JS API");
   const data = raw.world ?? raw.config ?? raw;
   let result;
-  if (data.version === "world-1") {
+  if (data.version === "population-1") {
+    if (command === "compare" || demand !== undefined) throw Error("Expected a connected world");
+    const run = runPopulation(data, { inspect: raw.person?.id });
+    result = summary ? run.ends : run;
+  } else if (data.version === "world-1") {
     if (command === "compare") {
       const pair = comparePolicies(data, { demand });
       result = summary
