@@ -13,6 +13,44 @@ import launch
 
 def offline(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    page.click("#run")
+    assert page.evaluate("report.ends.delivered") == 1080
+    page.locator("#scrub").fill("4")
+    assert page.inner_text("#card-n0 .amount") == "130"
+    assert page.locator("#edges [stroke-dasharray]").count() == 1
+    page.locator("#links button").first.click()
+    page.fill("#field-length", "0")
+    page.click("form button.primary")
+    page.click("#run")
+    assert page.evaluate("report.ends.delivered") == 1200
+    assert "120" in page.inner_text("#delta")
+    with page.expect_download() as saved_world:
+        page.click("#saveWorld")
+    page.evaluate("window.scrollTo(0,0)")
+    page.drag_and_drop("#pieces button:nth-child(2)", "#map")
+    page.fill("#field-label", "Backup")
+    page.click("form button.primary")
+    page.click("#wire")
+    page.select_option("#field-to", label="Backup")
+    page.click("form button.primary")
+    assert page.locator("#edges path").count() == 5
+    page.set_input_files("#worldFile", saved_world.value.path())
+    page.wait_for_function('document.querySelectorAll("#edges path").length===4')
+    for width in [320, 390, 768, 1050, 1440]:
+        page.set_viewport_size({"width": width, "height": 850})
+        page.click("#run")
+        assert page.evaluate("document.documentElement.scrollWidth") == width, width
+    page.click("#convert")
+    page.get_by_text("Open copy", exact=True).click()
+    page.click("#run")
+    assert page.evaluate("report.ends.delivered") == 1200
+    page.click("#guided")
+    for i in range(3):
+        page.click("#templates")
+        page.locator("#body button").nth(i).click()
+        page.click("#run")
+        assert page.evaluate("report.history.length === world.steps + 1")
+    page.click("#expert")
     for index in range(6):
         page.click("#templates")
         page.locator("#body button").nth(index).click()
@@ -99,7 +137,7 @@ def local(page):
                 page.click("#send")
                 page.wait_for_selector("#analysis:text('Mock report')")
                 mock.assert_called_once_with("dummy-key", page.evaluate(
-                    "({config:report.config, ends:report.ends, final:report.path.at(-1)})"
+                    "({config:report.config, world:report.world, ends:report.ends, final:report.path.at(-1)})"
                 ))
             with page.expect_download() as download:
                 page.click("#export")

@@ -640,6 +640,196 @@
         min-width: 42%;
       }
     }
+    #switcher,
+    #intro,
+    #pieces,
+    #links,
+    .route {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    #switcher {
+      margin: 0 0 18px;
+    }
+    #switcher button {
+      border-radius: 24px;
+      color: #b1bcc5;
+      background: transparent;
+    }
+    #switcher [aria-pressed="true"] {
+      background: #123129;
+      color: var(--mint);
+      border-color: #2e755e;
+    }
+    #intro {
+      margin: 0 0 18px;
+      color: #c7d3df;
+      font-size: 15px;
+    }
+    #question {
+      max-width: 78%;
+    }
+    #pieces .entry,
+    #wire {
+      margin: 0;
+      width: 100%;
+      justify-content: flex-start;
+    }
+    #wire {
+      margin-top: 10px;
+      border: 1px dashed #46776c;
+      color: var(--mint);
+    }
+    .separator {
+      height: 1px;
+      background: var(--line);
+      margin: 18px 0;
+    }
+    #world label {
+      margin-top: 12px;
+    }
+    #map {
+      min-height: 288px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10%;
+      padding: 28px 4%;
+      position: relative;
+      background:
+        radial-gradient(#233236 1px, transparent 1px) 0 0/17px 17px,
+        #0a1014;
+    }
+    #edges {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .lane {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 14px;
+      position: relative;
+      padding-top: 30px;
+    }
+    .lane > .tag {
+      position: absolute;
+      top: 0;
+    }
+    .entity {
+      width: 100%;
+      text-align: left;
+      align-items: start;
+      flex-direction: column;
+      word-break: break-word;
+      padding: 14px;
+      background: #121b22;
+      border-color: #31434b;
+    }
+    .entity:hover {
+      background: #1b2932;
+      border-color: var(--mint);
+    }
+    .entity strong {
+      font-size: 16px;
+    }
+    .entity .row {
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+    #output .entity {
+      background: #102a23;
+      border-color: #29614e;
+    }
+    .entity small {
+      font-weight: 400;
+    }
+    .entity .amount {
+      font-size: 21px;
+      letter-spacing: -0.6px;
+    }
+    #links {
+      border-top: 1px solid var(--line);
+      padding: 18px;
+      align-items: center;
+    }
+    #links > div {
+      width: 100%;
+    }
+    .route {
+      font-weight: 500;
+      text-align: left;
+      justify-content: space-between;
+      flex: 1 1 43%;
+      min-width: 245px;
+      overflow-wrap: anywhere;
+      font-size: 13px;
+    }
+    .route small {
+      color: #71edbe;
+    }
+    .route.paused small {
+      color: #ffc379;
+    }
+    #guideNote {
+      padding: 14px 0;
+      color: var(--muted);
+    }
+    #guideNote b {
+      color: #f7fafd;
+    }
+    #world .icon {
+      font-size: 17px;
+    }
+    @media (max-width: 1040px) {
+      #pieces .entry,
+      #wire {
+        width: auto;
+        flex: auto;
+      }
+      #wire {
+        display: flex;
+        margin-bottom: 8px;
+      }
+      #world label {
+        display: inline-grid;
+        width: 45%;
+        margin-right: 3%;
+      }
+      .separator {
+        display: none;
+      }
+    }
+    @media (max-width: 740px) {
+      #switcher button {
+        font-size: 12px;
+        padding: 8px;
+      }
+      #question {
+        max-width: 100%;
+      }
+      #map {
+        grid-template-columns: 1fr;
+        gap: 36px;
+      }
+      .lane {
+        gap: 8px;
+      }
+      .entity {
+        padding: 10px;
+        gap: 4px;
+      }
+      .route {
+        min-width: 100%;
+      }
+      #pieces .entry {
+        font-size: 13px;
+        padding: 6px;
+      }
+    }
   </style>
   <header>
     <div class="brand">
@@ -664,6 +854,61 @@
         ><button id="run" class="primary">▶︎ &nbsp;Run simulation</button>
       </div>
     </div>
+    <div id="switcher" aria-label="Workspace">
+      <button id="guided">◇ &nbsp; Connected world</button
+      ><button id="audience">◎ &nbsp; Social reach</button><button id="expert">ƒ &nbsp; Advanced</button>
+    </div>
+    <section id="world">
+      <div id="intro" class="row spread">
+        <span id="question"></span>
+        <div class="row">
+          <button id="saveWorld">Save ↓</button><button id="openWorld">Import ↑</button
+          ><input type="file" id="worldFile" accept=".json" hidden />
+        </div>
+      </div>
+      <div class="layout">
+        <aside>
+          <h2>Add to world</h2>
+          <p>Drag onto the map or tap.</p>
+          <div id="pieces"></div>
+          <button id="wire">＋ Connect two blocks</button>
+          <div class="separator"></div>
+          <label>Time span<input id="horizon" type="number" min="1" max="500" /></label>
+          <label
+            >One step<select id="period">
+              <option value="minutes">Minute</option>
+              <option value="hours">Hour</option>
+              <option value="days">Day</option>
+              <option value="months">Month</option>
+            </select></label
+          >
+        </aside>
+        <section class="panel">
+          <div class="bar">
+            <b>World map</b><small>Select a block to change its settings.</small
+            ><button id="convert">View rules ↗</button>
+          </div>
+          <div id="map">
+            <svg id="edges" aria-hidden="true"></svg>
+            <div id="input" class="lane"></div>
+            <div id="hub" class="lane"></div>
+            <div id="output" class="lane"></div>
+          </div>
+          <div id="playhead" class="bar" hidden>
+            <b id="moment"></b
+            ><input
+              aria-label="Replay world"
+              type="range"
+              min="0"
+              id="scrub"
+              style="accent-color: var(--mint); flex: 1"
+            /><small id="progress"></small>
+          </div>
+          <div id="links"></div>
+        </section>
+      </div>
+      <div id="guideNote"></div>
+    </section>
     <section id="studio">
       <div class="layout">
         <aside>
@@ -1190,7 +1435,12 @@
             body: JSON.stringify({
               key,
               report: current.path
-                ? { config: current.config, ends: current.ends, final: current.path.at(-1) }
+                ? {
+                    config: current.config,
+                    world: current.world,
+                    ends: current.ends,
+                    final: current.path.at(-1),
+                  }
                 : current,
             }),
           });
@@ -1351,7 +1601,9 @@
       });
       return rules;
     }
-    function execute(m) {
+    function execute(m, { capture = false } = {}) {
+      if (capture && m.runs !== 1) throw Error("Capture needs one run.");
+      const history = [];
       const rules = compile(m);
       const samples = Array.from({ length: m.steps + 1 }, () => []);
       const ends = Object.create(null);
@@ -1361,9 +1613,11 @@
         const s = Object.fromEntries(m.states);
         s.random = random;
         samples[0].push(s[m.metric]);
+        if (capture) history.push(Object.fromEntries(m.states));
         for (s.tick = 1; s.tick <= m.steps; s.tick++) {
           for (const step of rules) step(s);
           samples[s.tick].push(s[m.metric]);
+          if (capture) history.push(Object.fromEntries(m.states.map(([id]) => [id, s[id]])));
         }
         for (const [id] of m.states) ends[id] = (ends[id] ?? 0) + s[id] / m.runs;
       }
@@ -1374,7 +1628,96 @@
       });
       if (!Object.values(ends).every(Number.isFinite) || !path.every((p) => Number.isFinite(p.mean)))
         throw Error("Reduce input magnitudes.");
-      return { config: structuredClone(m), path, ends };
+      return { config: structuredClone(m), path, ends, ...(capture ? { history } : {}) };
+    }
+    // A connected world compiles into the same numeric operations as the advanced editor.
+    // Edges have stable priority within each stage. Earlier links claim inventory first.
+    function worldModel(w) {
+      const validText = (x) => typeof x === "string" && x.trim() && x.length <= 32;
+      const amount = (x) => Number.isInteger(x) && x >= 0 && x <= 1000000;
+      if (
+        w.version !== "world-1" ||
+        !["days", "hours", "minutes", "months"].includes(w.unit) ||
+        !validText(w.name) ||
+        !validText(w.item) ||
+        !Array.isArray(w.nodes) ||
+        !Array.isArray(w.links) ||
+        w.nodes.length < 3 ||
+        w.nodes.length > 12 ||
+        w.links.length > 24
+      )
+        throw Error("Use 3–12 locations, up to 24 links and short labels.");
+      const nodes = new Map();
+      const states = [],
+        rules = [];
+      const labels = new Set();
+      const groups = ["input", "hub", "output"];
+      for (const { id, label, role, stock, rate } of w.nodes) {
+        if (
+          typeof id !== "string" ||
+          !/^n[0-9]{1,4}$/.test(id) ||
+          nodes.has(id) ||
+          !validText(label) ||
+          labels.has(label) ||
+          !groups.includes(role) ||
+          !amount(stock) ||
+          !amount(rate) ||
+          (role !== "input" && rate !== 0) ||
+          (role === "output" && stock !== 0)
+        )
+          throw Error("Check the location names, starting amounts and rates.");
+        nodes.set(id, role);
+        labels.add(label);
+        states.push([id, stock]);
+        if (role === "input") rules.push(["add", id, String(rate)]);
+      }
+      if (!groups.every((role) => w.nodes.some((n) => n.role === role)))
+        throw Error("Keep a source, a middle step and a destination.");
+      const seen = new Set();
+      for (const stage of [0, 1]) {
+        for (const { from, to, limit, stop, length } of w.links) {
+          if (
+            !nodes.has(from) ||
+            !nodes.has(to) ||
+            groups.indexOf(nodes.get(from)) + 1 !== groups.indexOf(nodes.get(to))
+          )
+            throw Error("Link a source to a middle step or a middle step to a destination.");
+          if (nodes.get(from) !== groups[stage]) continue;
+          const key = from + ":" + to;
+          if (
+            seen.has(key) ||
+            !amount(limit) ||
+            !amount(stop) ||
+            !amount(length) ||
+            (length > 0 && (stop < 1 || stop > w.steps || length > w.steps))
+          )
+            throw Error("Check for a duplicate link or invalid pause.");
+          seen.add(key);
+          const capacity = length
+            ? `if(tick < ${stop}, ${limit}, if(tick < ${stop + length}, 0, ${limit}))`
+            : String(limit);
+          rules.push(["move", from, capacity, to]);
+        }
+      }
+      const delivered = w.nodes
+        .filter((n) => n.role === "output")
+        .map((n) => n.id)
+        .join(" + ");
+      states.push(["delivered", 0]);
+      rules.push(["set", "delivered", delivered]);
+      const result = {
+        version: 1,
+        name: w.name,
+        steps: w.steps,
+        unit: w.unit,
+        seed: 42,
+        runs: 1,
+        metric: "delivered",
+        states,
+        rules,
+      };
+      compile(result);
+      return result;
     }
     // END EMBEDDED ENGINE
     function model(name, unit, steps, metric, states, rules, runs = 100) {
@@ -1695,12 +2038,13 @@
     function runModel() {
       clearReports();
       try {
-        report = execute(m);
+        report = execute(m, { capture: screen === "world" });
       } catch (e) {
         $("status").textContent = e.message;
         return;
       }
       const { path, ends } = report;
+      $("generalReport").querySelector(".tag").textContent = "Final state · mean";
       const ymax = Math.max(...path.flatMap((p) => [p.high, p.mean]));
       const ymin = Math.min(...path.flatMap((p) => [p.low, p.mean]));
       const x = (i) => 8 + (584 * i) / m.steps;
@@ -1726,12 +2070,15 @@
         $("dot").setAttribute("cx", x(i));
         $("dot").setAttribute("cy", y(p.mean));
         $("readout").replaceChildren(
-          ...[
-            i + " " + m.unit,
-            "Mean " + pretty(p.mean),
-            "P10 " + pretty(p.low),
-            "P90 " + pretty(p.high),
-          ].map((t) => element("span", t)),
+          ...(screen === "world"
+            ? [i + " " + m.unit, pretty(p.mean) + " delivered"]
+            : [
+                i + " " + m.unit,
+                "Mean " + pretty(p.mean),
+                "P10 " + pretty(p.low),
+                "P90 " + pretty(p.high),
+              ]
+          ).map((t) => element("span", t)),
         );
       };
       $("trace").oninput();
@@ -1753,6 +2100,9 @@
       oldEdit = $("edit").onclick,
       oldSettings = $("settings").onclick;
     function mode(general) {
+      showScreen(general ? "rules" : "social");
+      $("templates").onclick = advancedTemplates;
+
       studioMode = general;
       $("studio").hidden = !general;
       for (const node of socialSections) node.hidden = general;
@@ -1782,9 +2132,13 @@
           }
         : oldSettings;
       if (general) paint();
-      else preset(presets[0]);
+      else if (!active) preset(presets[0]);
+      else {
+        $("title").textContent = socialTitle;
+        render();
+      }
     }
-    $("templates").onclick = () => {
+    function advancedTemplates() {
       dialog("Choose a simulation", "<p>Save your current model before switching templates.</p>");
       for (const template of models) {
         const b = button(template.name, template.name, () => {
@@ -1809,8 +2163,544 @@
             setTimeout(audienceTemplates, 0);
           }),
         );
+    }
+    const roles = ["input", "hub", "output"];
+    const symbols = ["+", "◇", "✓"],
+      hues = ["#2860a9", "#7356bc", "#148865"];
+    function scenario(name, item, unit, steps, labels, rate, cap, delay) {
+      const nodes = labels.map((label, i) => ({
+        id: "n" + i,
+        label,
+        role: ["input", "hub", "hub", "output"][i],
+        stock: 0,
+        rate: i ? 0 : rate,
+      }));
+      const links = ["01", "02", "13", "23"].map(([a, b], i) => ({
+        from: "n" + a,
+        to: "n" + b,
+        limit: cap[i],
+        stop: i === 0 ? 3 : 0,
+        length: i === 0 ? delay : 0,
+      }));
+      return { version: "world-1", name, item, unit, steps, nodes, links };
+    }
+    const examples = [
+      scenario(
+        "Supply chain disruption",
+        "orders",
+        "days",
+        10,
+        ["Online store", "East warehouse", "West warehouse", "Customers"],
+        120,
+        [80, 55, 80, 55],
+        3,
+      ),
+      scenario(
+        "Morning commute",
+        "people",
+        "minutes",
+        30,
+        ["City centre", "Metro", "Express bus", "Campus"],
+        60,
+        [45, 20, 42, 20],
+        8,
+      ),
+      scenario(
+        "Customer support",
+        "tickets",
+        "hours",
+        8,
+        ["Help desk", "Local team", "Remote team", "Resolved"],
+        45,
+        [25, 24, 22, 20],
+        0,
+      ),
+      scenario(
+        "New world",
+        "units",
+        "days",
+        10,
+        ["Source", "Route A", "Route B", "Destination"],
+        10,
+        [5, 5, 5, 5],
+        0,
+      ),
+    ];
+    let socialTitle = presets[0][0];
+    let world = structuredClone(examples[0]),
+      screen = "world",
+      expertDraft = null,
+      worldLast = null;
+    const roleNames = ["Sources", "Routes", "Destinations"];
+    const labelFor = (id) => world.nodes.find((n) => n.id === id).label;
+    const singular = () => world.unit.slice(0, -1);
+    function resetWorldResults() {
+      $("playhead").hidden = true;
+      clearReports();
+      for (const card of document.querySelectorAll(".entity .amount"))
+        card.textContent = card.dataset.initial;
+      $("guideNote").textContent =
+        "Run once, then change a connection and run again. Connections use available stock in the order shown.";
+    }
+    function showScreen(target) {
+      if (screen === "social") socialTitle = $("title").textContent;
+      screen = target;
+      $("world").hidden = target !== "world";
+      for (const [id, key] of [
+        ["guided", "world"],
+        ["audience", "social"],
+        ["expert", "rules"],
+      ])
+        $(id).setAttribute("aria-pressed", target === key);
+    }
+    function showWorld() {
+      showScreen("world");
+      studioMode = true;
+      $("studio").hidden = true;
+      for (const el of socialSections) el.hidden = true;
+      $("socialReport").hidden = true;
+      $("generalReport").hidden = false;
+      $("title").textContent = world.name;
+      $("edit").onclick = () => editWorld();
+      $("settings").onclick = () => editWorld();
+      $("templates").onclick = worldTemplates;
+      $("run").onclick = runWorld;
+      $("horizon").value = world.steps;
+      $("period").value = world.unit;
+      drawWorld();
+    }
+    function worldTemplates() {
+      dialog("Choose a world", "<p>Save before switching. Select Advanced for more models.</p>");
+      examples.forEach((sample, i) => {
+        const b = button(sample.name, sample.name, () => {
+          world = structuredClone(sample);
+          worldLast = null;
+          $("modal").close();
+          showWorld();
+          if (i === 3) editWorld();
+        });
+        b.className = "entry";
+        $("body").append(b);
+      });
+    }
+    function form(title, fields, save, remove) {
+      dialog(title, "");
+      const f = element("form");
+      const inputs = {};
+      for (const [key, label, value, options] of fields) {
+        const group = element("label", label);
+        const input = control(label, value, () => {}, options);
+        input.oninput = null;
+        input.required = true;
+        input.id = "field-" + key;
+        if (options === "number") {
+          input.min = 0;
+          input.max = 1000000;
+          input.step = 1;
+        } else if (!options) input.maxLength = 32;
+        inputs[key] = input;
+        group.append(input);
+        f.append(group);
+      }
+      const warn = element("p");
+      warn.style.color = "#ffbb84";
+      warn.role = "alert";
+      f.append(warn);
+      const actions = element("div");
+      actions.className = "row";
+      function commit(fn) {
+        try {
+          const draft = structuredClone(world);
+          fn(draft);
+          worldModel(draft);
+          draft.links.sort(
+            (a, b) =>
+              Number(draft.nodes.find((n) => n.id === a.from).role === "hub") -
+              Number(draft.nodes.find((n) => n.id === b.from).role === "hub"),
+          );
+          world = draft;
+          $("modal").close();
+          showWorld();
+        } catch (e) {
+          warn.textContent = e.message;
+        }
+      }
+      const submit = element("button", "Apply");
+      submit.className = "primary";
+      submit.type = "submit";
+      actions.append(submit);
+      if (remove) {
+        const del = button("Remove", "Remove", () => commit(remove));
+        del.type = "button";
+        actions.append(del);
+      }
+      f.onsubmit = (e) => {
+        e.preventDefault();
+        const values = Object.fromEntries(
+          Object.entries(inputs).map(([k, v]) => [
+            k,
+            v.type === "number" ? v.valueAsNumber : v.value.trim(),
+          ]),
+        );
+        commit((draft) => save(draft, values));
+      };
+      f.append(actions);
+      $("body").append(f);
+      return inputs;
+    }
+    function editWorld() {
+      form(
+        "World settings",
+        [
+          ["name", "Scenario name", world.name],
+          ["item", "What moves through this world?", world.item],
+        ],
+        (draft, values) => Object.assign(draft, values),
+      );
+    }
+    function editNode(role, id) {
+      const n = world.nodes.find((n) => n.id === id);
+      const fields = [["label", "Block name", n?.label ?? ""]];
+      if (role !== "output") fields.push(["stock", "Starting " + world.item, n?.stock ?? 0, "number"]);
+      if (role === "input")
+        fields.push(["rate", "New " + world.item + " per " + singular(), n?.rate ?? 10, "number"]);
+      form(
+        n ? "Edit " + n.label : "Add " + ["source", "route", "destination"][roles.indexOf(role)],
+        fields,
+        (draft, v) => {
+          if (draft.nodes.some((node) => node.id !== id && node.label === v.label))
+            throw Error("Choose a unique name.");
+          if (n)
+            Object.assign(
+              draft.nodes.find((node) => node.id === id),
+              v,
+            );
+          else {
+            let index = 0;
+            while (draft.nodes.some((node) => node.id === "n" + index)) index++;
+            draft.nodes.push({ role, id: "n" + index, rate: 0, stock: 0, ...v });
+          }
+        },
+        n
+          ? (draft) => {
+              draft.nodes = draft.nodes.filter((node) => node.id !== id);
+              draft.links = draft.links.filter((link) => link.from !== id && link.to !== id);
+            }
+          : null,
+      );
+    }
+    function editLink(index) {
+      const link = world.links[index];
+      const nodes = world.nodes;
+      const source = link?.from ?? nodes.find((n) => n.role === "input").id;
+      const targets = (from) =>
+        nodes.filter(
+          (n) => roles.indexOf(n.role) === roles.indexOf(nodes.find((n) => n.id === from).role) + 1,
+        );
+      const inputs = form(
+        link ? "Edit connection" : "New connection",
+        [
+          ["from", "From", source, nodes.filter((n) => n.role !== "output").map((n) => n.id)],
+          ["to", "To", link?.to ?? targets(source)[0].id, targets(source).map((n) => n.id)],
+          ["limit", "Maximum " + world.item + " per " + singular(), link?.limit ?? 20, "number"],
+          ["stop", "Pause starts at step", link?.stop || 1, "number"],
+          ["length", "Pause duration (0 = always open)", link?.length ?? 0, "number"],
+        ],
+        (draft, v) => {
+          if (link) draft.links[index] = v;
+          else draft.links.push(v);
+        },
+        link ? (draft) => draft.links.splice(index, 1) : null,
+      );
+      for (const select of [inputs.from, inputs.to])
+        for (const o of select.options) o.textContent = labelFor(o.value);
+      inputs.from.onchange = () =>
+        inputs.to.replaceChildren(...targets(inputs.from.value).map((n) => new Option(n.label, n.id)));
+    }
+    function drawWorld() {
+      resetWorldResults();
+      const incoming = world.nodes.reduce((sum, n) => sum + n.rate, 0);
+      $("question").textContent =
+        fmt(incoming) +
+        " " +
+        world.item +
+        " arrive each " +
+        singular() +
+        ". How many reach a destination in " +
+        world.steps +
+        " " +
+        world.unit +
+        "?";
+      for (const [i, role] of roles.entries()) {
+        const title = element("span", roleNames[i]);
+        title.className = "tag";
+        $(role).replaceChildren(title);
+        for (const node of world.nodes.filter((n) => n.role === role)) {
+          const b = button("", "Edit " + node.label, () => editNode(role, node.id));
+          b.className = "entity";
+          b.id = "card-" + node.id;
+          const head = element("div");
+          head.className = "row";
+          const icon = element("i", symbols[i]);
+          icon.className = "icon";
+          icon.style.background = hues[i];
+          head.append(icon, element("strong", node.label));
+          const amount = element("span");
+          amount.className = "amount";
+          amount.dataset.initial =
+            role === "input"
+              ? fmt(node.rate) + " / " + singular()
+              : role === "output"
+                ? "—"
+                : fmt(node.stock) + " ready";
+          amount.textContent = amount.dataset.initial;
+          const connected =
+            (role === "input" || world.links.some((l) => l.to === node.id)) &&
+            (role === "output" || world.links.some((l) => l.from === node.id));
+          const hint = element(
+            "small",
+            connected ? ["Incoming", "In queue", "Delivered"][i] : "Connect this block",
+          );
+          if (!connected) hint.style.color = "#ffc379";
+          b.append(head, amount, hint);
+          $(role).append(b);
+        }
+      }
+      const text = element("div", "Connections · select to edit capacity or schedule a pause");
+      text.className = "muted";
+      $("links").replaceChildren(text);
+      world.links.forEach((l, index) => {
+        const title = labelFor(l.from) + " → " + labelFor(l.to);
+        const b = button("", title, () => editLink(index));
+        b.className = "route" + (l.length ? " paused" : "");
+        b.append(
+          element("span", title),
+          element(
+            "small",
+            fmt(l.limit) +
+              "/" +
+              singular() +
+              (l.length
+                ? " · paused " + l.stop + "–" + Math.min(world.steps, l.stop + l.length - 1)
+                : ""),
+          ),
+        );
+        $("links").append(b);
+      });
+      requestAnimationFrame(drawEdges);
+    }
+    function drawEdges() {
+      if (screen !== "world") return;
+      const box = $("map").getBoundingClientRect(),
+        mobile = window.matchMedia("(max-width:740px)").matches;
+      const edges = $("edges");
+      edges.replaceChildren();
+      for (const l of world.links) {
+        const a = $("card-" + l.from).getBoundingClientRect(),
+          b = $("card-" + l.to).getBoundingClientRect();
+        const ax = (mobile ? a.left + a.width / 2 : a.right) - box.left,
+          ay = (mobile ? a.bottom : a.top + a.height / 2) - box.top;
+        const bx = (mobile ? b.left + b.width / 2 : b.left) - box.left,
+          by = (mobile ? b.top : b.top + b.height / 2) - box.top;
+        const x = (ax + bx) / 2,
+          y = (ay + by) / 2;
+        const path = document.createElementNS(edges.namespaceURI, "path");
+        path.setAttribute(
+          "d",
+          `M${ax} ${ay} C${mobile ? ax : x} ${mobile ? y : ay} ${mobile ? bx : x} ${mobile ? y : by} ${bx} ${by}`,
+        );
+        const blocked =
+          l.length &&
+          ($("playhead").hidden ||
+            (+$("scrub").value >= l.stop && +$("scrub").value < l.stop + l.length));
+        path.setAttribute("stroke", blocked ? "#e3ac62" : "#43c99c");
+        path.setAttribute("stroke-width", "2");
+        if (blocked) path.setAttribute("stroke-dasharray", "5 5");
+        path.setAttribute("fill", "none");
+        edges.append(path);
+      }
+    }
+    new ResizeObserver(drawEdges).observe($("map"));
+    function scrubWorld() {
+      const t = +$("scrub").value;
+      const frame = report.history[t];
+      $("moment").textContent = t === 0 ? "Start" : singular() + " " + t;
+      $("progress").textContent = fmt(frame.delivered) + " delivered";
+      for (const n of world.nodes) {
+        const card = $("card-" + n.id);
+        card.querySelector(".amount").textContent = fmt(frame[n.id]);
+        card.querySelector("small").textContent = n.role === "output" ? "Delivered" : "Waiting";
+      }
+      drawEdges();
+    }
+    function runWorld() {
+      try {
+        m = worldModel(world);
+        last = worldLast?.world.item === world.item ? worldLast : null;
+        runModel();
+        if (!report) return;
+        report.world = structuredClone(world);
+        worldLast = report;
+        const count = Math.round(report.ends.delivered);
+        const total = world.nodes.reduce((sum, n) => sum + n.stock + n.rate * world.steps, 0);
+        const queued = world.nodes
+          .filter((n) => n.role !== "output")
+          .sort((a, b) => report.ends[b.id] - report.ends[a.id]);
+        const lead = queued[0];
+        const insight =
+          fmt(count) +
+          " of " +
+          fmt(total) +
+          " " +
+          world.item +
+          " reached a destination. " +
+          (total === count
+            ? "Nothing remains in the system."
+            : fmt(total - count) +
+              " remain. The largest backlog is at " +
+              lead.label +
+              " (" +
+              fmt(report.ends[lead.id]) +
+              ").");
+        $("guideNote").textContent =
+          "Drag the slider to replay each step. Dashed lines show paused connections.";
+        $("delta").textContent =
+          insight +
+          ($("delta").textContent.startsWith("Change")
+            ? " " +
+              $("delta").textContent.replace(
+                "Change in final mean vs previous run",
+                "Change vs previous run",
+              )
+            : "");
+        $("playhead").hidden = false;
+        $("scrub").max = world.steps;
+        $("scrub").value = world.steps;
+        const trace = $("trace").oninput;
+        $("trace").oninput = () => {
+          trace();
+          $("scrub").value = $("trace").value;
+          scrubWorld();
+        };
+        $("scrub").oninput = () => {
+          $("trace").value = $("scrub").value;
+          $("trace").oninput();
+        };
+        $("scrub").oninput();
+        $("metricChart").querySelector("small").textContent = "Cumulative";
+        $("generalReport").querySelector(".tag").textContent = "At the end";
+        for (const el of $("ends").querySelectorAll("span"))
+          el.textContent = el.textContent === "delivered" ? "Total delivered" : labelFor(el.textContent);
+        $("metricLabel").textContent = "Delivered " + world.item;
+      } catch (e) {
+        $("status").textContent = e.message;
+      }
+    }
+    for (const [i, role] of roles.entries()) {
+      const name = ["Source", "Route", "Destination"][i];
+      const b = button("", "Add " + name, () => editNode(role));
+      b.className = "entry";
+      b.draggable = true;
+      b.ondragstart = (e) => e.dataTransfer.setData("text/plain", role);
+      const icon = element("i", symbols[i]);
+      icon.className = "icon";
+      icon.style.background = hues[i];
+      b.append(icon, name, element("b", "+"));
+      $("pieces").append(b);
+    }
+    $("map").ondragover = (e) => {
+      e.preventDefault();
+      $("map").classList.add("over");
     };
-    m = structuredClone(models[0]);
-    mode(true);
+    $("map").ondragleave = () => $("map").classList.remove("over");
+    $("map").ondrop = (e) => {
+      e.preventDefault();
+      $("map").classList.remove("over");
+      const role = e.dataTransfer.getData("text/plain");
+      if (roles.includes(role)) editNode(role);
+    };
+    $("wire").onclick = () => editLink();
+    $("horizon").onchange = () => {
+      const steps = $("horizon").valueAsNumber;
+      try {
+        worldModel({ ...world, steps });
+        world.steps = steps;
+        drawWorld();
+      } catch {
+        $("horizon").value = world.steps;
+        $("status").textContent = "Choose 1–500 steps covering all scheduled pauses.";
+      }
+    };
+    $("period").onchange = () => {
+      world.unit = $("period").value;
+      drawWorld();
+    };
+    $("saveWorld").onclick = () => download(world, "SimStack-world.json");
+    $("openWorld").onclick = () => $("worldFile").click();
+    $("worldFile").onchange = async (e) => {
+      const f = e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      try {
+        if (f.size > 500000) throw Error("Maximum file size is 500 KB.");
+        const obj = JSON.parse(await f.text());
+        const { name, item, unit, steps, nodes, links, version } = obj.world ?? obj;
+        const draft = {
+          name,
+          item,
+          unit,
+          steps,
+          version,
+          nodes: nodes.map(({ id, label, role, stock, rate }) => ({ id, label, role, stock, rate })),
+          links: links.map(({ from, to, limit, stop, length }) => ({ from, to, limit, stop, length })),
+        };
+        worldModel(draft);
+        world = draft;
+        worldLast = null;
+        showWorld();
+      } catch {
+        $("status").textContent = "Choose a valid connected world or its exported report.";
+      }
+    };
+    function retainDraft() {
+      if (screen === "rules") expertDraft = m;
+    }
+    $("convert").onclick = () => {
+      const copy = worldModel(world);
+      const labels = world.nodes.map((n) => n.id + " = " + n.label).join(" · ");
+      dialog(
+        "Open an advanced copy",
+        "<p>The world stays intact. This replaces your Advanced draft. Changes in Advanced stay separate.</p>",
+      );
+      $("body").append(
+        element("p", labels),
+        button("Open copy", "Open copy", () => {
+          $("modal").close();
+          m = copy;
+          last = null;
+          mode(true);
+        }),
+      );
+    };
+    $("guided").onclick = () => {
+      if (screen !== "world") {
+        retainDraft();
+        showWorld();
+      }
+    };
+    $("audience").onclick = () => {
+      if (screen !== "social") {
+        retainDraft();
+        mode(false);
+      }
+    };
+    $("expert").onclick = () => {
+      if (screen !== "rules") {
+        m = expertDraft ?? structuredClone(models[0]);
+        last = null;
+        mode(true);
+      }
+    };
+    showWorld();
   </script>
 </html>
