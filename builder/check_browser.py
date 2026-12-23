@@ -11,6 +11,60 @@ from playwright.sync_api import sync_playwright
 import launch
 
 
+def chat_workspaces(page):
+    page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    page.click("#chat")
+    page.click("#reachDemo")
+    assert "6,485 → 3,906 (-2,579)" in page.inner_text("#proposal")
+    assert "TikTok removed" in page.inner_text("#proposal")
+    page.set_viewport_size({"width": 375, "height": 812})
+    assert page.evaluate("modal.scrollWidth <= modal.clientWidth")
+    page.set_viewport_size({"width": 1440, "height": 1080})
+    with page.expect_download() as saved:
+        page.get_by_text("Save comparison", exact=True).click()
+    pair = json.loads(saved.value.path().read_text())
+    assert pair["comparison"]["delta"] == -2579
+    page.get_by_text("Replace Social reach model", exact=True).click()
+    page.click("#run")
+    assert page.evaluate("report.reached") == 3906
+    page.click("#chat")
+    page.click("#copyWorkspace")
+    page.get_by_text("Run preview", exact=True).click()
+    assert "3,906 reached" in page.inner_text("#proposal")
+    page.click("#clearChat")
+    page.click("#close")
+    page.click("#expert")
+    page.click("#chat")
+    page.click("#copyWorkspace")
+    page.get_by_text("Run preview", exact=True).click()
+    assert page.evaluate("conversation.draft.model.metric === m.metric")
+    page.click("#clearChat")
+    page.click("#close")
+    for tab, target, example, metric, expected in [
+        ("guided", "Connected world", "dispatch", "delivered", 800),
+        ("popButton", "People", "commuters", "served", 129436),
+    ]:
+        page.click("#" + tab)
+        page.click("#chat")
+        page.click("#copyWorkspace")
+        page.get_by_text("Run preview", exact=True).click()
+        page.get_by_text("Pin baseline", exact=True).click()
+        page.fill("#message", "Use different settings")
+        page.click("#copyChat")
+        assert '"baseline":{' in page.input_value("#chatPrompt")
+        model = json.loads(Path("examples/" + example + ".json").read_text())
+        page.fill("#chatJSON", json.dumps({"reply":"Ready","draft":{"assumptions":["Demo"],"model":model}}))
+        page.click("#pasteChat")
+        page.get_by_text("Run preview", exact=True).click()
+        assert page.evaluate("conversation.result." + metric) == expected
+        page.get_by_text("Replace " + target + " model", exact=True).click()
+        page.click("#run")
+        assert page.evaluate("report.ends." + metric) == expected
+        page.click("#chat")
+        page.click("#clearChat")
+        page.click("#close")
+
+
 def offline(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
     page.click("#chat")
@@ -281,6 +335,7 @@ if __name__ == "__main__":
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.set_default_timeout(5000)
+        chat_workspaces(page)
         offline(page)
         local(page)
         browser.close()

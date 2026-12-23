@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   execute,
   runQueue,
+  runSocial,
   runWorldModel,
   runPopulation,
   experiment,
@@ -14,7 +15,7 @@ import {
 
 // Only these bundled examples are readable. Callers supply inline data.
 const samples = new Map(
-  ["queue", "draft", "commuters", "dispatch", "staffing"].map((name) => {
+  ["reach", "queue", "draft", "commuters", "dispatch", "staffing"].map((name) => {
     const data = JSON.parse(
       readFileSync(new URL("../examples/" + name + ".json", import.meta.url), "utf8"),
     );
@@ -47,7 +48,7 @@ function register(name, description, inputSchema, run) {
 }
 register(
   "simstack_example",
-  "Get editable inputs. Use draft for numerical Monte Carlo, queue for service lines, commuters for populations, dispatch for logistics or staffing for an experiment.",
+  "Get editable inputs. Use reach for social channels, draft for numerical Monte Carlo, queue for service lines, commuters for populations, dispatch for logistics or staffing for an experiment.",
   { name: z.enum([...samples.keys()]) },
   ({ name }) => ({
     tool: name === "staffing" ? "simstack_experiment" : "simstack_run",
@@ -64,6 +65,8 @@ register(
         const r = execute(model);
         return { metric: model.metric, terminal: r.path.at(-1), means: r.ends };
       }
+      case "social-1":
+        return runSocial(model).ends;
       case "queue-1":
         return runQueue(model).ends;
       case "population-1":
@@ -71,7 +74,7 @@ register(
       case "world-1":
         return runWorldModel(model).ends;
       default:
-        throw Error("Expected version 1, queue-1, population-1 or world-1.");
+        throw Error("Expected version 1, social-1, queue-1, population-1 or world-1.");
     }
   },
 );

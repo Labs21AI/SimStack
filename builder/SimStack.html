@@ -993,6 +993,10 @@
     #proposal p {color:var(--mint)}
     #feedback {color:#ffd084;margin-bottom:12px}
     #assistant [hidden] {display:none}
+    .comparisonNote {margin-top:14px;padding:14px;background:#102c26;color:#c4f5e2;border-radius:12px}
+    #assistant .comparisonNote p {margin:6px 0;color:#abc6bc}
+    #assistant .comparisonNote pre {margin-bottom:0}
+    #assistant .labrow button {white-space:normal}
   </style>
   <header>
     <div class="brand">
@@ -1487,42 +1491,6 @@
     };
     for (const key of fields) $(key).oninput = invalidate;
 
-    // Deterministic draws. Each trial of the inner loop represents one unreached person.
-    function simulate({ people, days, start, share, discovery, channels, seed }) {
-      function random() {
-        seed = (seed + 0x6d2b79f5) | 0;
-        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-        t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      }
-      const ids = Object.keys(channels).sort();
-      const first = Object.fromEntries(ids.map((k) => [k, 0]));
-      let fresh = Math.round((people * start) / 100),
-        reached = fresh;
-      const series = [reached];
-      for (let day = 1; day <= days; day++) {
-        const rate = discovery / 100 + ((share / 100) * fresh) / people;
-        const left = people - reached;
-        fresh = 0;
-        if (rate > 0)
-          for (let i = 0; i < left; i++) {
-            // Partial Fisher-Yates shuffle avoids systematic first-channel credit.
-            for (let j = 0; j < ids.length; j++) {
-              const k = j + Math.floor(random() * (ids.length - j));
-              [ids[j], ids[k]] = [ids[k], ids[j]];
-              const id = ids[j];
-              if (random() < Math.min(1, rate * channels[id])) {
-                fresh++;
-                first[id]++;
-                break;
-              }
-            }
-          }
-        reached += fresh;
-        series.push(reached);
-      }
-      return { series, first, reached };
-    }
     function display({ config, series, first, reached }) {
       $("result").hidden = false;
       const comparable =
@@ -1596,7 +1564,12 @@
         context,
         channels: Object.fromEntries([...active].map((id) => [id, weights[id]])),
       });
-      report = { config, ...simulate(config) };
+      try {
+        report = runSocial({version:"social-1", ...config});
+      } catch (e) {
+        $("status").textContent = e.message;
+        return;
+      }
       display(report);
       $("result").scrollIntoView({ behavior: "instant", block: "nearest" });
     };
@@ -2426,13 +2399,151 @@
       };
       return { config: structuredClone(config), ends, jobs };
     }
-
-    function parseProposal(data) {
-      if (data?.model?.version === "queue-1") {
-        queueJobs(data.model);
-        return draftEnvelope(data);
+    const socialChannels = ["Facebook", "Instagram", "TikTok", "X", "WhatsApp", "YouTube"];
+    function validateSocial(model) {
+      const integer = (x, low, high) => Number.isInteger(x) && x >= low && x <= high;
+      const decimal = (x, max, scale) =>
+        Number.isFinite(x) && x >= 0 && x <= max && Math.abs(Math.round(x * scale) - x * scale) < 1e-9;
+      const { people, days, start, share, discovery, channels, seed, scenario, context } = model;
+      if (
+        model.version !== "social-1" ||
+        Object.keys(model).some(
+          (k) =>
+            ![
+              "version",
+              "scenario",
+              "context",
+              "people",
+              "days",
+              "start",
+              "share",
+              "discovery",
+              "channels",
+              "seed",
+            ].includes(k),
+        ) ||
+        typeof scenario !== "string" ||
+        !scenario.trim() ||
+        scenario.length > 70 ||
+        (context !== undefined && (typeof context !== "string" || context.length > 1500)) ||
+        !integer(people, 1, 1000000) ||
+        !integer(days, 1, 90) ||
+        !integer(seed, 0, 4294967295) ||
+        ![start, share, discovery].every((v) => decimal(v, 100, 10))
+      )
+        throw Error("Check the scenario, audience, days, seed and percentages (0–100, one decimal).");
+      if (
+        !channels ||
+        typeof channels !== "object" ||
+        Array.isArray(channels) ||
+        !Object.keys(channels).length ||
+        !Object.entries(channels).every(
+          ([name, v]) => socialChannels.includes(name) && decimal(v, 5, 100),
+        )
+      )
+        throw Error("Choose supported platforms and reach multipliers from 0 to 5 (two decimals).");
+      if (people * days * Object.keys(channels).length > 30000000)
+        throw Error("Reduce people, days or platforms to stay within 30 million exposure checks.");
+    }
+    function runSocial(config) {
+      validateSocial(config);
+      const { series, first, reached } = simulate(config);
+      return {
+        config: structuredClone(config),
+        series,
+        first,
+        reached,
+        ends: { reached, newReach: reached - series[0], reachRate: reached / config.people },
+      };
+    }
+    // Deterministic draws. Each trial of the inner loop represents one unreached person.
+    function simulate({ people, days, start, share, discovery, channels, seed }) {
+      function random() {
+        seed = (seed + 0x6d2b79f5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
       }
-      return parseDraft(JSON.stringify(data));
+      const ids = Object.keys(channels).sort();
+      const first = Object.fromEntries(ids.map((k) => [k, 0]));
+      let fresh = Math.round((people * start) / 100),
+        reached = fresh;
+      const series = [reached];
+      for (let day = 1; day <= days; day++) {
+        const rate = discovery / 100 + ((share / 100) * fresh) / people;
+        const left = people - reached;
+        fresh = 0;
+        if (rate > 0)
+          for (let i = 0; i < left; i++) {
+            // Partial Fisher-Yates shuffle avoids systematic first-channel credit.
+            for (let j = 0; j < ids.length; j++) {
+              const k = j + Math.floor(random() * (ids.length - j));
+              [ids[j], ids[k]] = [ids[k], ids[j]];
+              const id = ids[j];
+              if (random() < Math.min(1, rate * channels[id])) {
+                fresh++;
+                first[id]++;
+                break;
+              }
+            }
+          }
+        reached += fresh;
+        series.push(reached);
+      }
+      return { series, first, reached };
+    }
+
+    function checkFields(record, keys) {
+      if (
+        !record ||
+        typeof record !== "object" ||
+        Array.isArray(record) ||
+        Object.keys(record).some((key) => !keys.split(" ").includes(key))
+      )
+        throw Error("Unexpected model fields.");
+    }
+    function parseProposal(data) {
+      const envelope = draftEnvelope(data);
+      const { model } = envelope;
+      switch (model.version) {
+        case "queue-1":
+          queueJobs(model);
+          break;
+        case "social-1":
+          validateSocial(model);
+          break;
+        case "population-1":
+          checkFields(model, "version name people steps seed budgetShare influence memory options");
+          validatePopulation(model);
+          for (const o of model.options) checkFields(o, "name price minutes capacity");
+          break;
+        case "world-1":
+          checkFields(model, "version name item unit steps policy nodes links");
+          if (model.policy !== undefined && !["fixed", "adaptive"].includes(model.policy))
+            throw Error("Choose fixed or adaptive routing.");
+          worldModel(model);
+          for (const n of model.nodes) checkFields(n, "id label role stock rate");
+          for (const l of model.links) checkFields(l, "from to limit stop length");
+          break;
+        default:
+          return parseDraft(JSON.stringify(data));
+      }
+      return envelope;
+    }
+    function snapshotProposal(draft) {
+      const { model, result } = draft;
+      switch (model.version) {
+        case "queue-1":
+          return { measure: "Mean wait (min)", value: result.meanWait };
+        case "social-1":
+          return { measure: "People reached", value: result.reached };
+        case "population-1":
+          return { measure: "Requests served", value: result.served };
+        case "world-1":
+          return { measure: "Delivered " + model.item, value: result.delivered };
+        default:
+          return { measure: "Mean final " + model.metric, value: result.mean };
+      }
     }
     function conversationPrompt(state, message) {
       if (typeof message !== "string" || !message.trim() || message.length > 2000)
@@ -2441,13 +2552,18 @@
         history: (state.history ?? []).slice(-8),
         draft: state.draft ?? null,
         result: state.result ?? null,
+        baseline: state.baseline ?? null,
         message: message.trim(),
       };
       const prompt = `You help build SimStack simulations. Respond with JSON only, no code or markdown.
     Return {"reply":"one short question or explanation"} when essential information is missing or answering a question.
     Otherwise return {"reply":"short explanation of changes","draft":{"assumptions":["..."],"model":{...}}}.
     Use the latest draft and preserve unchanged settings. Give complete replacements. Label invented inputs. Never invent measured results. Result is a local run summary for the current draft only.
-    Choose one of two formats. For deterministic queues with identical parallel servers, FIFO, minutes, use exactly {"assumptions":["Each customer needs five minutes"],"model":{"version":"queue-1","servers":2,"batches":[[0,30,2,5]]}}. Each batch is [first arrival minute,count,spacing minutes,service minutes]. Integers 0–1000000, positive count and service, max 100 servers, 100 batches, 20000 customers total. Results include peakWaiting, meanWait, p90Wait, finish and utilization fraction.
+    Use the same model version when revising unless the user switches domains. A pinned baseline is a separate reference. Never claim a single comparison proves causation. Give 1–8 short assumptions with every draft. Pick one of these model shapes:
+    Social reach, independent exposure checks, one shared audience. Example model {"version":"social-1","scenario":"Launch","people":10000,"days":14,"start":1,"share":24,"discovery":1,"channels":{"Facebook":1,"Instagram":1.15,"TikTok":1.4},"seed":42}. People 1–1000000, days 1–90. Initial reach, reshare and daily discovery percentages 0–100 with one decimal. Include only requested channels. Other defaults X 1.25, WhatsApp 0.7, YouTube 0.85. Multipliers 0–5 with two decimals are illustrative. At most 30M people × days × channels. Scenario text does not affect probabilities.
+    People competing for capacity each round. Example model {"version":"population-1","name":"Commute","people":10000,"steps":14,"seed":42,"budgetShare":55,"influence":3,"memory":65,"options":[{"name":"Metro","price":4,"minutes":20,"capacity":5000},{"name":"Bus","price":2,"minutes":38,"capacity":3200}]}. Integers, 2–100000 people, 1–100 rounds, 2–6 options. Budget share and rejection memory are percentages. Peer influence 0–60 minutes. At most 12M people × rounds × options.
+    Connected world for logistics. Example model {"version":"world-1","name":"Shop","item":"orders","steps":7,"unit":"days","policy":"fixed","nodes":[{"id":"n0","label":"Demand","role":"input","stock":0,"rate":10},{"id":"n1","label":"Shop","role":"hub","stock":0,"rate":0},{"id":"n2","label":"Clients","role":"output","stock":0,"rate":0}],"links":[{"from":"n0","to":"n1","limit":10,"stop":0,"length":0},{"from":"n1","to":"n2","limit":8,"stop":0,"length":0}]}. Exactly input to hub to output. 3–12 nodes, up to 24 links. Unique short labels. Nonnegative integer limits and amounts. Stop and length give first outage step (1-based) and duration. Policy fixed or adaptive. Unit minutes, hours, days or months.
+    For deterministic queues with identical parallel servers, FIFO, minutes, use exactly {"assumptions":["Each customer needs five minutes"],"model":{"version":"queue-1","servers":2,"batches":[[0,30,2,5]]}}. Each batch is [first arrival minute,count,spacing minutes,service minutes]. Integers 0–1000000, positive count and service, max 100 servers, 100 batches, 20000 customers total. Results include peakWaiting, meanWait, p90Wait, finish and utilization fraction.
     For other numerical scenarios apply these instructions to the draft field only:
     ${draftPrompt("See conversation below.")}
     Conversation JSON: ${JSON.stringify(context)}`;
@@ -2475,14 +2591,36 @@
       return {
         history: [...(state.history ?? []), { user: message.trim(), assistant: data.reply }].slice(-8),
         draft,
+        baseline: state.baseline,
         result: data.draft == null ? state.result : undefined,
       };
     }
     function previewProposal(draft) {
       const { model } = parseProposal(draft);
       if (model.version === "queue-1") return runQueue(model).ends;
+      if (model.version === "social-1") return runSocial(model).ends;
+      if (model.version === "population-1") return runPopulation(model).ends;
+      if (model.version === "world-1") return { delivered: runWorldModel(model).ends.delivered };
       const run = execute(model);
       return { metric: model.metric, ...run.path.at(-1) };
+    }
+    function comparePreviews(baseline, current) {
+      const a = baseline.model,
+        b = current.model;
+      const first = snapshotProposal(baseline),
+        second = snapshotProposal(current);
+      if (
+        a.version !== b.version ||
+        first.measure !== second.measure ||
+        ["people", "days", "steps", "unit", "seed", "runs"].some((k) => a[k] !== b[k])
+      )
+        return null;
+      return {
+        measure: first.measure,
+        before: first.value,
+        after: second.value,
+        delta: second.value - first.value,
+      };
     }
     // END EMBEDDED ENGINE
     function model(name, unit, steps, metric, states, rules, runs = 100) {
@@ -3905,7 +4043,8 @@
         "Build with AI",
         `<section id="assistant">
         <div id="connect"></div>
-        <div id="thread" role="log"></div>
+        <div class="labrow"><button id="copyWorkspace">Copy current model</button><button id="reachDemo">Try social comparison</button></div>
+            <div id="thread" role="log"></div>
         <div id="proposal"></div>
         <label id="compose">What would you like to simulate?
         <textarea id="message" rows="3" maxlength="2000" placeholder="We have two cashiers. How long will 30 customers wait if one arrives every two minutes?"></textarea></label>
@@ -3925,7 +4064,7 @@
         send = $("sendChat");
       if (localAI) {
         $("connect").innerHTML =
-          '<label>OpenAI API key<input id="chatKey" type="password" autocomplete="off" placeholder="Used until you close this window"></label><p>Send shares your message, up to eight recent exchanges, the current chat draft and its latest preview with OpenAI. API charges may apply. Closing clears the key.</p>';
+          '<label>OpenAI API key<input id="chatKey" type="password" autocomplete="off" placeholder="Used until you close this window"></label><p>Send shares your message, up to eight recent exchanges, the chat draft, preview and pinned baseline (including copied scenario context) with OpenAI. API charges may apply. Closing clears the key.</p>';
       } else {
         send.hidden = true;
         $("connect").append(
@@ -3942,6 +4081,22 @@
         $("chatPrompt").value = $("chatJSON").value = "";
       }
       msg.oninput = clearPaste;
+      function changedInputs(a, b, path = "") {
+        if (a === b) return [];
+        if (a && b && typeof a === "object" && typeof b === "object") {
+          const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+          return [...keys].flatMap((k) => changedInputs(a[k], b[k], path ? path + "." + k : k));
+        }
+        if (path.startsWith("channels.")) {
+          const channel = path.slice(9);
+          if (b === undefined) return channel + " removed (was " + a + "×)";
+          if (a === undefined) return channel + " added at " + b + "×";
+          return channel + " · " + a + "× → " + b + "×";
+        }
+        return [
+          path + " · " + (JSON.stringify(a) ?? "absent") + " → " + (JSON.stringify(b) ?? "absent"),
+        ];
+      }
       function paint() {
         thread.replaceChildren();
         for (const item of conversation.history ?? []) {
@@ -3950,14 +4105,31 @@
         thread.scrollTop = thread.scrollHeight;
         proposal.replaceChildren();
         $("undoChat").hidden = !previousTurn;
-        $("demoChat").hidden = !!conversation.history;
+        $("demoChat").hidden = $("reachDemo").hidden = !!conversation.history || !!conversation.draft;
         const { draft, result } = conversation;
         if (!draft) return;
         const { model, assumptions } = draft,
           queue = model.version === "queue-1";
-        const title = queue
-          ? model.servers + " servers · FIFO queue"
-          : model.name + " · " + model.steps + " " + model.unit + " · " + model.runs + " runs";
+        const titles = {
+          "social-1":
+            model.scenario + " · " + fmt(model.people ?? 0) + " people · " + model.days + " days",
+          "population-1":
+            model.name + " · " + fmt(model.people ?? 0) + " people · " + model.steps + " rounds",
+          "world-1":
+            model.name +
+            " · " +
+            model.steps +
+            " " +
+            model.unit +
+            " · " +
+            (model.policy ?? "fixed") +
+            " routing",
+        };
+        const title =
+          titles[model.version] ??
+          (queue
+            ? model.servers + " servers · FIFO queue"
+            : model.name + " · " + model.steps + " " + model.unit + " · " + model.runs + " runs");
         const list = element("ul"),
           details = element("details");
         for (const line of assumptions) list.append(element("li", line));
@@ -3968,29 +4140,46 @@
         proposal.append(element("h3", title), list, details);
         if (result) {
           const r = result;
-          proposal.append(
-            element(
-              "p",
-              queue
-                ? r.served +
-                    " served · " +
-                    pretty(r.meanWait) +
-                    " min average wait · " +
-                    pretty(r.p90Wait) +
-                    " min P90 · " +
-                    r.peakWaiting +
-                    " waiting at peak · finished at minute " +
-                    r.finish
-                : "Final " +
-                    r.metric +
-                    " · mean " +
-                    pretty(r.mean) +
-                    " · P10–P90 " +
-                    pretty(r.low) +
-                    " to " +
-                    pretty(r.high),
-            ),
-          );
+          if (model.version === "social-1")
+            proposal.append(
+              element(
+                "p",
+                fmt(r.reached) + " reached · " + pretty(100 * r.reachRate) + "% of audience",
+              ),
+            );
+          else if (model.version === "world-1")
+            proposal.append(element("p", fmt(r.delivered) + " " + model.item + " delivered"));
+          else if (model.version === "population-1")
+            proposal.append(
+              element(
+                "p",
+                fmt(r.served) + " served · " + fmt(r.missed) + " missed requests across all rounds",
+              ),
+            );
+          else
+            proposal.append(
+              element(
+                "p",
+                queue
+                  ? r.served +
+                      " served · " +
+                      pretty(r.meanWait) +
+                      " min average wait · " +
+                      pretty(r.p90Wait) +
+                      " min P90 · " +
+                      r.peakWaiting +
+                      " waiting at peak · finished at minute " +
+                      r.finish
+                  : "Final " +
+                      r.metric +
+                      " · mean " +
+                      pretty(r.mean) +
+                      " · P10–P90 " +
+                      pretty(r.low) +
+                      " to " +
+                      pretty(r.high),
+              ),
+            );
         }
         const row = element("div");
         row.className = "labrow";
@@ -4009,16 +4198,115 @@
           run,
           button("Save model", "Save model", () => download(model, "SimStack-chat-model.json")),
         );
-        if (!queue)
+        if (result)
           row.append(
-            button("Replace Advanced model", "Replace Advanced model", () => {
-              m = structuredClone(model);
-              last = null;
+            button("Pin baseline", "Pin baseline", () => {
+              conversation = { ...conversation, baseline: structuredClone({ model, result }) };
+              clearPaste();
+              paint();
+              feedback.textContent =
+                "Pinned. Change one input in chat or copy a revised model from the editor.";
+            }),
+          );
+        const base = conversation.baseline;
+        if (base) {
+          const note = element("div");
+          note.className = "comparisonNote";
+          const changes = changedInputs(base.model, model);
+          const comparison = result && comparePreviews(base, { model, result });
+          if (!result) note.append(element("b", "Baseline pinned · run to compare"));
+          else if (!comparison)
+            note.append(
+              element(
+                "b",
+                "Different model, metric, horizon, audience or trial settings. Match them before comparing.",
+              ),
+            );
+          else {
+            const { measure, before, after, delta } = comparison;
+            note.append(
+              element(
+                "b",
+                measure +
+                  " · " +
+                  pretty(before) +
+                  " → " +
+                  pretty(after) +
+                  " (" +
+                  (delta > 0 ? "+" : "") +
+                  pretty(delta) +
+                  ")",
+              ),
+            );
+            note.append(
+              element("p", "One scenario comparison. Results depend on the model and inputs."),
+            );
+            row.append(
+              button("Save comparison", "Save comparison", () =>
+                download(
+                  { baseline: base, current: { model, result }, comparison, changes },
+                  "SimStack-comparison.json",
+                ),
+              ),
+            );
+          }
+          if (changes.length) {
+            const diff = element("details");
+            diff.open = changes.length <= 4;
+            diff.append(
+              element("summary", changes.length === 1 ? "1 changed input" : changes.length + " changed inputs"),
+              element("pre", changes.join("\n")),
+            );
+            note.append(diff);
+          }
+          proposal.append(note);
+          row.append(
+            button("Unpin", "Unpin", () => {
+              conversation = { ...conversation, baseline: undefined };
+              clearPaste();
+              paint();
+            }),
+          );
+        }
+        if (!queue) {
+          const target =
+            { "population-1": "People", "world-1": "Connected world", "social-1": "Social reach" }[
+              model.version
+            ] ?? "Advanced";
+          const label = "Replace " + target + " model";
+          row.append(
+            button(label, label, () => {
+              const copy = structuredClone(model);
               $("modal").close();
-              mode(true);
+              retainDraft();
+              if (copy.version === "world-1") {
+                world = copy;
+                worldLast = null;
+                showWorld();
+              } else if (copy.version === "population-1") {
+                pop = copy;
+                popView();
+              } else if (copy.version === "social-1") {
+                mode(false);
+                socialTitle = copy.scenario;
+                preset([
+                  copy.scenario,
+                  copy.context ?? "",
+                  ...fields.map((k) => copy[k]),
+                  Object.keys(copy.channels),
+                ]);
+                seed = copy.seed;
+                Object.assign(weights, copy.channels);
+                render();
+              } else {
+                m = copy;
+                last = null;
+                mode(true);
+              }
               $("status").textContent = "Draft assumptions: " + assumptions.join(" ");
             }),
           );
+        }
         proposal.append(row);
       }
       async function submit(generate, text = msg.value) {
@@ -4070,6 +4358,74 @@
         }
       };
       $("pasteChat").onclick = () => submit(() => $("chatJSON").value);
+      const workspaceName = {
+        world: "Connected world",
+        social: "Social reach",
+        pop: "People",
+        rules: "Advanced",
+      }[screen];
+      $("copyWorkspace").textContent = "Copy from " + workspaceName;
+      $("copyWorkspace").onclick = () => {
+        try {
+          let model;
+          if (screen === "social") {
+            if (fields.some((k) => !$(k).checkValidity()))
+              throw Error("Check the social inputs before copying.");
+            model = {
+              version: "social-1",
+              scenario: $("title").textContent,
+              context,
+              seed,
+              ...Object.fromEntries(fields.map((k) => [k, +$(k).value])),
+              channels: Object.fromEntries([...active].map((k) => [k, weights[k]])),
+            };
+          } else model = structuredClone(screen === "world" ? world : screen === "pop" ? pop : m);
+          const draft = parseProposal({
+            model,
+            assumptions: [
+              "Copied from " + workspaceName + ". Review inputs before sharing or running.",
+            ],
+          });
+          previousTurn = conversation;
+          conversation = { draft, baseline: conversation.baseline };
+          clearPaste();
+          paint();
+          feedback.textContent =
+            conversation.baseline
+              ? "Copied locally. The pinned baseline stays in this chat until you unpin it."
+              : "Copied locally into a fresh conversation. Pin a preview to compare revisions.";
+        } catch (e) {
+          feedback.textContent = e.message;
+        }
+      };
+      $("reachDemo").onclick = () => {
+        const model = {
+          version: "social-1",
+          scenario: "Product announcement",
+          people: 10000,
+          days: 14,
+          start: 1,
+          share: 24,
+          discovery: 1,
+          seed: 42,
+          channels: { Facebook: 1, Instagram: 1.15, TikTok: 1.4 },
+        };
+        const draft = {
+          model,
+          assumptions: [
+            "10,000 people over 14 days. Platform weights are illustrative.",
+            "The pinned baseline includes TikTok. This version keeps Facebook and Instagram.",
+          ],
+        };
+        const baseline = { model: structuredClone(model), result: previewProposal(draft) };
+        delete model.channels.TikTok;
+        previousTurn = conversation;
+        conversation = { draft, baseline, result: previewProposal(draft) };
+        clearPaste();
+        paint();
+        feedback.textContent =
+          "Ran both examples locally. Expand Inspect model to see the assumptions.";
+      };
       $("demoChat").onclick = () =>
         submit(
           () =>

@@ -10,8 +10,10 @@ comparisons. Each works independently without runtime dependencies.
 
 Run `python3 builder/launch.py`, choose **Build with AI** and enter your
 OpenAI API key. Ask a question, review assumptions, run a preview and
-revise the model in conversation. Try the service queue example without
-a key or use another assistant by copying prompts.
+revise the model in conversation. Copy a model from Social reach, People,
+Connected world or Advanced, then pin the baseline to compare revisions.
+Try **Build with AI → Try social comparison** offline without a key.
+Use another assistant by copying prompts.
 [Conversation guide and provider API](docs/conversations.md)
 
 ## Connect your assistant

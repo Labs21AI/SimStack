@@ -20,16 +20,52 @@ of $11,000. Receipts vary uniformly from $7,000 to $13,000. What is left
 after 12 months?” Then ask for an extra $5,000 expense in month six.
 **Replace Advanced model** overwrites the Advanced workspace with that
 draft. Save existing work first. Advanced edits are separate from chat.
-Use **Experiments** in Advanced to vary inputs. Chat currently creates
-numeric models and queues. People, Social reach and Connected world
-remain available independently.
+Use **Experiments** in Advanced to vary inputs. Chat also supports Social reach, People and Connected world.
+
+## Compare an edit to a baseline
+
+1. Open any visual editor. In **Build with AI**, choose **Copy from**
+   for that workspace. This starts a fresh conversation with a local
+   copy of the model. An existing pinned baseline stays in place.
+2. Choose **Run preview**, then **Pin baseline**. Ask for one change.
+   For instance, in a connected world ask to switch from fixed to
+   adaptive routing while keeping all capacities and outages unchanged.
+3. Run the revision. Inspect the inputs that changed and the signed
+   difference (current minus baseline). For wait times, lower is better.
+   Choose **Save comparison** for JSON containing both models, summaries
+   and the input differences. The export includes model context.
+4. Use **Replace** to move the draft into the matching editor.
+   Save work in that editor first. Queues run within chat and the CLI.
+   To compare without an assistant, edit the model in its workspace and
+   copy it back into chat while the baseline is pinned.
+
+Comparison requires the same model type, output measure, horizon, units,
+audience size, trial count and seed where applicable. Other inputs can
+change together. Check that the two scenarios answer the same question.
+The difference describes two runs and cannot establish causality.
+
+### Try a social comparison without an API key
+
+Select **Try social comparison** in a new chat. The initial example
+uses 10,000 people, 14 days and a seed of 42. Facebook, Instagram and
+TikTok together reach 6,485 simulated people. Removing TikTok leaves
+3,906. Weights are illustrative. The model uses a shared population
+and randomized exposure checks. It has no measured audience data or
+platform-specific engagement history. Channel changes can also change
+which random draws are used.
+
+Run `node core/cli.mjs run examples/reach.json --summary` to replay the
+baseline. The JS API exposes `runSocial(model)` and the MCP sample is
+named `reach`. Full reports include daily cumulative reach, first contacts
+by channel and the input configuration. First contacts exclude day zero.
 
 ## What leaves the browser
 
 Direct chat uses the local Python launcher. Each Send passes the key to
 the launcher for an OpenAI request. The assistant receives modeling
 instructions, up to eight recent message pairs, the latest chat draft,
-its preview summary if available and the new message. Provider charges
+its preview summary if available, any pinned baseline and the new message.
+Copied model data can include scenario context. Provider charges
 and data policies apply. Avoid sensitive information. Put keys only in
 the password field. The app keeps the key in that field while the dialog
 is open and clears it on close or New chat. Closing the dialog keeps
