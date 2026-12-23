@@ -887,6 +887,47 @@
       display: block;
       color: white;
     }
+    .option {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 1fr 1.2fr auto;
+      gap: 9px;
+      margin-bottom: 16px;
+      align-items: end;
+    }
+    .option label,
+    #popFields label {
+      min-width: 0;
+      margin-bottom: 6px;
+    }
+    #popReport,
+    #popReport > div {
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
+    #popReport input {
+      accent-color: var(--mint);
+      max-width: 100%;
+    }
+    #profileStats {
+      padding: 14px;
+      background: #132821;
+      border-radius: 10px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 1040px) {
+      #popFields {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+        gap: 8px;
+      }
+    }
+    @media (max-width: 720px) {
+      .option {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 14px;
+      }
+    }
   </style>
   <header>
     <div class="brand">
@@ -913,8 +954,38 @@
     </div>
     <div id="switcher" aria-label="Workspace">
       <button id="guided">◇ &nbsp; Connected world</button
-      ><button id="audience">◎ &nbsp; Social reach</button><button id="expert">ƒ &nbsp; Advanced</button>
+      ><button id="audience">◎ &nbsp; Social reach</button><button id="popButton">People</button
+      ><button id="expert">ƒ &nbsp; Advanced</button>
     </div>
+    <section id="population" hidden>
+      <div class="layout">
+        <aside>
+          <h2 id="peerTitle">Population</h2>
+          <p>People compete for a place each round.</p>
+          <div id="popFields"></div>
+        </aside>
+        <section class="panel">
+          <div class="bar">
+            <b>Available choices</b>
+            <div class="row">
+              <button id="popSave">Save ↓</button><button id="popImport">Import ↑</button
+              ><input id="popFile" type="file" hidden accept=".json" />
+            </div>
+          </div>
+          <div style="padding: 20px">
+            <p>
+              Can commuters find a seat? Give them faster or cheaper alternatives and adjust capacity.
+            </p>
+            <div id="options"></div>
+            <button id="newOption">＋ Add option</button>
+            <p style="margin-top: 20px">
+              Everyone chooses at the same time. A lottery allocates scarce places. Those turned away
+              remember the experience next round.
+            </p>
+          </div>
+        </section>
+      </div>
+    </section>
     <section id="world">
       <div id="intro" class="row spread">
         <span id="question"></span>
@@ -1080,6 +1151,19 @@
         </div>
       </div>
       <div id="delta" style="padding: 14px 22px 0" class="green"></div>
+      <div class="report" id="popReport" hidden>
+        <div>
+          <h2 id="roundLabel"></h2>
+          <input type="range" aria-label="Population round" id="round" min="1" style="width: 100%" />
+          <div id="shares"></div>
+        </div>
+        <div>
+          <div id="profileStats"></div>
+          <label>Inspect person<input type="number" min="1" required id="personIndex" /></label>
+          <p id="reason"></p>
+          <small id="scores"></small>
+        </div>
+      </div>
       <div class="report" id="generalReport">
         <div id="metricChart"></div>
         <div>
@@ -1507,7 +1591,9 @@
                     ends: current.ends,
                     final: current.path.at(-1),
                   }
-                : current,
+                : current.rounds
+                  ? { config: current.config, ends: current.ends, groups: current.groups }
+                  : current,
             }),
           });
           const data = await response.json();
@@ -1940,6 +2026,138 @@
       const fixed = runWorldModel(world, { policy: "fixed", demand });
       const adaptive = runWorldModel(world, { policy: "adaptive", demand });
       return { fixed, adaptive, delta: adaptive.ends.delivered - fixed.ends.delivered };
+    }
+    // Population kernel uses dense arrays and simultaneous choices instead of per-person world copies.
+    function validatePopulation(p) {
+      const int = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
+      const label = (s) => typeof s === "string" && s.trim() && s.length <= 48;
+      if (
+        p.version !== "population-1" ||
+        !label(p.name) ||
+        !int(p.people, 2, 100000) ||
+        !int(p.steps, 1, 100) ||
+        !int(p.seed, 0, 4294967295) ||
+        !int(p.budgetShare, 0, 100) ||
+        !int(p.influence, 0, 60) ||
+        !int(p.memory, 0, 100) ||
+        !Array.isArray(p.options) ||
+        !int(p.options.length, 2, 6) ||
+        p.people * p.steps * p.options.length > 12000000
+      )
+        throw Error(
+          "Check population limits: 2–100,000 people, 1–100 rounds, 2–6 choices, up to 12M evaluations.",
+        );
+      const names = new Set();
+      for (const o of p.options) {
+        if (
+          !label(o.name) ||
+          names.has(o.name) ||
+          !int(o.minutes, 0, 1440) ||
+          !int(o.price, 0, 10000) ||
+          !int(o.capacity, 0, 100000)
+        )
+          throw Error("Use unique option names and whole, nonnegative costs, minutes and capacities.");
+        names.add(o.name);
+      }
+    }
+    function runPopulation(p, { inspect = 0 } = {}) {
+      validatePopulation(p);
+      const { people: n, steps, options } = p,
+        k = options.length;
+      if (!Number.isInteger(inspect) || inspect < 0 || inspect >= n) throw Error("Invalid person index");
+      let seed = p.seed;
+      function draw() {
+        seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      }
+      const peer = new Uint32Array(n),
+        weight = new Float64Array(n),
+        budget = new Uint8Array(n);
+      const preference = new Float64Array(n * k),
+        penalty = new Float64Array(n * k);
+      const old = new Int8Array(n).fill(-1),
+        choice = new Int8Array(n),
+        order = new Uint32Array(n);
+      for (let i = 0; i < n; i++) {
+        peer[i] = (i + 1 + Math.floor(draw() * (n - 1))) % n;
+        budget[i] = +(draw() * 100 < p.budgetShare);
+        weight[i] = (budget[i] ? 8 : 1) * (0.75 + draw() * 0.5);
+        for (let j = 0; j < k; j++) preference[i * k + j] = draw() * 10;
+      }
+      const rounds = [],
+        trace = [];
+      let served = 0,
+        switched = 0,
+        paid = 0;
+      const groups = [
+        { name: "Time first", requests: 0, served: 0 },
+        { name: "Price first", requests: 0, served: 0 },
+      ];
+      for (let t = 1; t <= steps; t++) {
+        const requested = options.map(() => 0),
+          accepted = options.map(() => 0);
+        const costs = [];
+        for (let i = 0; i < n; i++) {
+          order[i] = i;
+          let best = Infinity;
+          for (let j = 0; j < k; j++) {
+            const o = options[j],
+              index = i * k + j;
+            const cost =
+              o.minutes +
+              weight[i] * o.price +
+              preference[index] +
+              penalty[index] -
+              (old[peer[i]] === j ? p.influence : 0);
+            if (i === inspect) costs.push(cost);
+            if (cost < best) {
+              choice[i] = j;
+              best = cost;
+            }
+          }
+          requested[choice[i]]++;
+          if (t > 1 && choice[i] !== old[i]) switched++;
+        }
+        const sample = { tick: t, choice: choice[inspect], peerChoice: old[peer[inspect]], costs };
+        // Shuffle settlement only after all choices, giving everyone the same information.
+        for (let i = n - 1; i > 0; i--) {
+          const j = Math.floor(draw() * (i + 1));
+          const tmp = order[i];
+          order[i] = order[j];
+          order[j] = tmp;
+        }
+        for (const i of order) {
+          const j = choice[i],
+            ok = accepted[j] < options[j].capacity,
+            group = groups[budget[i]];
+          group.requests++;
+          if (ok) {
+            accepted[j]++;
+            served++;
+            group.served++;
+            paid += options[j].price;
+          }
+          if (i === inspect) sample.accepted = ok;
+          for (let a = 0; a < k; a++) penalty[i * k + a] *= p.memory / 100;
+          if (!ok) penalty[i * k + j] += 30;
+        }
+        old.set(choice);
+        trace.push(sample);
+        rounds.push({ tick: t, requested, accepted, served });
+      }
+      return {
+        config: structuredClone(p),
+        rounds,
+        groups,
+        person: {
+          id: inspect,
+          peer: peer[inspect],
+          profile: groups[budget[inspect]].name,
+          weight: weight[inspect],
+          trace,
+        },
+        ends: { served, missed: n * steps - served, serviceRate: served / (n * steps), switched, paid },
+      };
     }
     // END EMBEDDED ENGINE
     function model(name, unit, steps, metric, states, rules, runs = 100) {
@@ -2491,6 +2709,8 @@
     function showScreen(target) {
       if (screen === "social") socialTitle = $("title").textContent;
       screen = target;
+      $("population").hidden = $("popReport").hidden = target !== "pop";
+      $("popButton").setAttribute("aria-pressed", target === "pop");
       $("world").hidden = target !== "world";
       for (const [id, key] of [
         ["guided", "world"],
@@ -3097,6 +3317,237 @@
         ". Same arrivals, capacities and pauses.";
       card.scrollIntoView({ block: "nearest" });
     };
+
+    const commute = {
+      version: "population-1",
+      name: "Morning commute",
+      people: 10000,
+      steps: 14,
+      seed: 42,
+      budgetShare: 55,
+      influence: 3,
+      memory: 65,
+      options: [
+        { name: "Metro", price: 4, minutes: 20, capacity: 5000 },
+        { name: "Bus", price: 2, minutes: 38, capacity: 3200 },
+        { name: "Express", price: 9, minutes: 12, capacity: 1800 },
+      ],
+    };
+    let pop = structuredClone(commute);
+    function popView() {
+      retainDraft();
+      showScreen("pop");
+      clearReports();
+      $("studio").hidden = true;
+      for (const el of socialSections) el.hidden = true;
+      $("generalReport").hidden = $("socialReport").hidden = true;
+      $("title").textContent = pop.name;
+      $("edit").onclick = () => {
+        dialog(
+          "Rename population",
+          '<label>Name<input maxlength="48" id="popName"></label><button id="renamePop">Apply</button>',
+        );
+        $("popName").value = pop.name;
+        $("renamePop").onclick = () => {
+          pop.name = $("popName").value.trim() || pop.name;
+          $("modal").close();
+          popView();
+        };
+      };
+      $("settings").onclick = () =>
+        dialog(
+          "Population model",
+          "<p>Each person minimizes minutes plus a personal price weight, a fixed preference offset and remembered rejection costs. Following their peer’s last choice gives a discount. Each rejection adds 30 minutes after old penalties decay. Capacity resets every round. A seeded lottery decides who gets a place.</p><p>These are synthetic preferences. Group names describe tendencies.</p>",
+        );
+      $("templates").onclick = () => {
+        dialog(
+          "Reset population",
+          "<p>Replace this model with the original commute example?</p><button id='resetPop'>Reset example</button>",
+        );
+        $("resetPop").onclick = () => {
+          pop = structuredClone(commute);
+          $("modal").close();
+          popView();
+        };
+      };
+      $("run").onclick = playPopulation;
+      $("popFields").replaceChildren();
+      for (const [k, label] of Object.entries({
+        people: "People",
+        steps: "Rounds",
+        budgetShare: "Price first (%)",
+        influence: "Peer bonus (min)",
+        memory: "Memory retained (%)",
+        seed: "Replay seed",
+      })) {
+        const wrap = element("label", label);
+        wrap.append(control(label, pop[k], (v) => (pop[k] = v), "number"));
+        $("popFields").append(wrap);
+      }
+      $("options").replaceChildren();
+      for (const [i, o] of pop.options.entries()) {
+        const row = element("div");
+        row.className = "option";
+        for (const [key, label] of Object.entries({
+          name: "Option",
+          minutes: "Minutes",
+          price: "Cost",
+          capacity: "Places / round",
+        })) {
+          const wrap = element("label", label);
+          wrap.append(
+            control(
+              label + " " + (i + 1),
+              o[key],
+              (v) => (o[key] = v),
+              key === "name" ? undefined : "number",
+            ),
+          );
+          row.append(wrap);
+        }
+        const del = button("×", "Remove option " + (i + 1), () => {
+          pop.options.splice(i, 1);
+          popView();
+        });
+        del.disabled = pop.options.length <= 2;
+        row.append(del);
+        $("options").append(row);
+      }
+      $("newOption").disabled = pop.options.length >= 6;
+    }
+    $("newOption").onclick = () => {
+      pop.options.push({
+        name: "Option " + (pop.options.length + 1),
+        price: 1,
+        minutes: 20,
+        capacity: 500,
+      });
+      popView();
+    };
+    $("popButton").onclick = popView;
+    $("popSave").onclick = () => {
+      try {
+        validatePopulation(pop);
+        download(pop, "SimStack-population.json");
+      } catch (e) {
+        $("status").textContent = e.message;
+      }
+    };
+    $("popImport").onclick = () => $("popFile").click();
+    $("popFile").onchange = async (e) => {
+      const f = e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      try {
+        if (f.size > 500000) throw Error("Choose a population file smaller than 500 KB.");
+        const raw = JSON.parse(await f.text());
+        const data = raw.config ?? raw;
+        validatePopulation(data);
+        const { name, version, people, steps, budgetShare, influence, memory, seed, options } = data;
+        pop = {
+          name,
+          version,
+          people,
+          steps,
+          budgetShare,
+          influence,
+          memory,
+          seed,
+          options: options.map(({ name, price, capacity, minutes }) => ({
+            name,
+            price,
+            capacity,
+            minutes,
+          })),
+        };
+        popView();
+      } catch (e) {
+        $("status").textContent = e.message;
+      }
+    };
+    function playPopulation() {
+      clearReports();
+      try {
+        report = runPopulation(pop);
+      } catch (e) {
+        $("status").textContent = e.message;
+        return;
+      }
+      $("result").hidden = false;
+      const { ends, groups, rounds } = report;
+      $("delta").textContent =
+        fmt(ends.served) +
+        " of " +
+        fmt(pop.people * pop.steps) +
+        " requests served · " +
+        (ends.serviceRate * 100).toFixed(1) +
+        "% · " +
+        fmt(ends.switched) +
+        " changes of choice";
+      $("profileStats").replaceChildren();
+      for (const g of groups) {
+        const line = element(
+          "div",
+          g.name +
+            " · " +
+            (g.requests ? ((100 * g.served) / g.requests).toFixed(1) + "% served" : "no requests"),
+        );
+        $("profileStats").append(line);
+      }
+      $("personIndex").max = pop.people;
+      $("personIndex").value = 1;
+      $("round").max = pop.steps;
+      $("round").value = pop.steps;
+      function redraw() {
+        const t = +$("round").value,
+          frame = rounds[t - 1],
+          { person } = report,
+          choice = person.trace[t - 1];
+        $("roundLabel").textContent = "Round " + t + " · requests / served";
+        $("shares").replaceChildren();
+        pop.options.forEach((o, j) => {
+          const row = element("div");
+          row.className = "row spread";
+          row.append(
+            element("span", o.name),
+            element("b", fmt(frame.requested[j]) + " / " + fmt(frame.accepted[j])),
+          );
+          const bar = element("div");
+          bar.className = "track";
+          const fill = element("div");
+          fill.style.cssText =
+            "background:var(--mint);width:" + (100 * frame.accepted[j]) / pop.people + "%";
+          bar.append(fill);
+          $("shares").append(row, bar);
+        });
+        $("reason").textContent =
+          person.profile +
+          " · " +
+          pop.options[choice.choice].name +
+          (choice.accepted ? " accepted" : " full, request missed") +
+          ". Peer #" +
+          (person.peer + 1) +
+          (t === 1
+            ? " has no previous choice."
+            : " previously chose " + pop.options[choice.peerChoice].name + ".");
+        $("scores").textContent =
+          "Lower score wins: " +
+          choice.costs.map((n, j) => pop.options[j].name + " " + pretty(n)).join(" · ");
+      }
+      $("personIndex").onchange = () => {
+        if (!$("personIndex").reportValidity()) return;
+        report = runPopulation(pop, { inspect: +$("personIndex").value - 1 });
+        redraw();
+      };
+      $("round").oninput = redraw;
+      redraw();
+      $("result").scrollIntoView({ block: "nearest" });
+    }
+    addHelp(
+      $("peerTitle"),
+      "Population",
+      "Each person remembers missed requests and watches one peer. Move the timeline after running to see their scores. See Settings for the exact rules.",
+    );
 
     showWorld();
   </script>

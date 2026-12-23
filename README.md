@@ -84,3 +84,7 @@ purchase noise. Change the assumptions before using it for a decision.
 Code is under [MPL-2.0](LICENSE). See [commercial terms and branding](docs/LICENSING.md)
 and [contribution policy](CONTRIBUTING.md). External code intake is closed
 pending contributor agreement review.
+
+## People
+
+[Simulate populations](docs/populations.md) with individual preferences, peer relationships, memory and scarce capacity. Try `node core/cli.mjs run examples/commuters.json --summary`.

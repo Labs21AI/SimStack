@@ -13,6 +13,20 @@ import launch
 
 def offline(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    page.click("#popButton")
+    page.click("#run")
+    assert page.evaluate("report.ends.served") == 129436
+    page.fill("#personIndex", "27")
+    page.press("#personIndex", "Tab")
+    assert page.evaluate("report.person.id") == 26
+    page.locator("#round").fill("1")
+    assert "no previous choice" in page.inner_text("#reason")
+    with page.expect_download() as saved_population:
+        page.click("#popSave")
+    page.click("#newOption")
+    page.set_input_files("#popFile", saved_population.value.path())
+    page.wait_for_function('document.querySelectorAll(".option").length===3')
+    page.click("#guided")
     tip = page.get_by_role("button", name="Help: Routing", exact=True)
     tip.focus()
     assert page.locator(".bubble:visible").count() == 1
@@ -56,7 +70,7 @@ def offline(page):
     page.click("#wire")
     page.select_option("#field-to", label="Backup")
     page.click("form button.primary")
-    assert page.locator("#edges path").count() == 5
+    page.wait_for_function('document.querySelectorAll("#edges path").length===5')
     page.set_input_files("#worldFile", saved_world.value.path())
     page.wait_for_function('document.querySelectorAll("#edges path").length===4')
     for width in [320, 390, 768, 1050, 1440]:
