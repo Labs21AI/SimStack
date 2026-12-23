@@ -982,6 +982,17 @@
     #switcher #experiment {
       color: var(--mint);
     }
+    #switcher #chat {background:var(--mint);color:#071811;font-weight:700}
+    dialog:has(#assistant) {width:min(660px,94vw)}
+    #assistant {overflow-wrap:anywhere}
+    #assistant summary {cursor:pointer;color:var(--mint)}
+    #assistant pre,#thread {max-height:170px;overflow:auto;white-space:pre-wrap}
+    #thread p {padding:10px 14px;background:#151d24;border-radius:12px;margin:6px 0;white-space:pre-wrap}
+    #thread p:nth-child(odd) {background:#123129;color:var(--mint);margin-left:12%}
+    #proposal:not(:empty) {padding:12px 16px;border:1px solid #32434b;border-radius:14px;margin:12px 0}
+    #proposal p {color:var(--mint)}
+    #feedback {color:#ffd084;margin-bottom:12px}
+    #assistant [hidden] {display:none}
   </style>
   <header>
     <div class="brand">
@@ -1011,6 +1022,7 @@
       ><button id="audience">◎ &nbsp; Social reach</button><button id="popButton">People</button
       ><button id="expert">ƒ &nbsp; Advanced</button> <button id="describe">✦ Describe</button>
       <button id="experiment">Experiments</button>
+      <button id="chat">✦ Build with AI</button>
     </div>
     <section id="population" hidden>
       <div class="layout">
@@ -2232,6 +2244,13 @@
       } catch {
         throw Error("Expected JSON only. Remove any surrounding prose or code fences.");
       }
+      const { assumptions, model } = draftEnvelope(data);
+      const fields = ["version", "name", "steps", "unit", "runs", "seed", "metric", "states", "rules"];
+      if (Object.keys(model).some((k) => !fields.includes(k))) throw Error("Unexpected draft fields.");
+      compile(model);
+      return { assumptions, model };
+    }
+    function draftEnvelope(data) {
       const { assumptions, model } = data ?? {};
       if (
         !Array.isArray(assumptions) ||
@@ -2241,13 +2260,8 @@
       )
         throw Error("Include 1–8 short assumptions.");
       if (!model || typeof model !== "object") throw Error("Missing model.");
-      const fields = ["version", "name", "steps", "unit", "runs", "seed", "metric", "states", "rules"];
-      if (
-        Object.keys(model).some((k) => !fields.includes(k)) ||
-        Object.keys(data).some((k) => !["assumptions", "model"].includes(k))
-      )
+      if (Object.keys(data).some((k) => !["assumptions", "model"].includes(k)))
         throw Error("Unexpected draft fields.");
-      compile(model);
       return { assumptions, model };
     }
     async function draftModel(description, generate) {
@@ -2354,6 +2368,121 @@
         standardError,
       };
       return { spec: structuredClone(spec), ranked, sensitivity, check };
+    }
+    // A shared FIFO line. Each arrival takes the earliest available server.
+    function queueJobs(config) {
+      if (
+        config?.version !== "queue-1" ||
+        Object.keys(config).some((k) => !["version", "servers", "batches"].includes(k)) ||
+        !Number.isInteger(config.servers) ||
+        config.servers < 1 ||
+        config.servers > 100 ||
+        !Array.isArray(config.batches) ||
+        !config.batches.length ||
+        config.batches.length > 100
+      )
+        throw Error("Use queue-1 with 1–100 servers and 1–100 arrival batches.");
+      const jobs = [];
+      for (const batch of config.batches) {
+        if (
+          !Array.isArray(batch) ||
+          batch.length !== 4 ||
+          !batch.every((n) => Number.isInteger(n) && n >= 0 && n <= 1000000)
+        )
+          throw Error("Each batch needs four nonnegative integers up to 1,000,000.");
+        const [first, count, spacing, service] = batch;
+        if (!count || !service || jobs.length + count > 20000)
+          throw Error("Use positive counts and service times, up to 20,000 jobs total.");
+        for (let i = 0; i < count; i++) jobs.push({ arrival: first + i * spacing, service });
+      }
+      return jobs.sort((a, b) => a.arrival - b.arrival);
+    }
+    function runQueue(config) {
+      const jobs = queueJobs(config);
+      const free = Array(config.servers).fill(0);
+      let peakWaiting = 0,
+        next = 0,
+        busy = 0;
+      for (const [i, job] of jobs.entries()) {
+        let server = 0;
+        for (let j = 1; j < free.length; j++) if (free[j] < free[server]) server = j;
+        job.server = server + 1;
+        job.start = Math.max(job.arrival, free[server]);
+        job.wait = job.start - job.arrival;
+        job.finish = free[server] = job.start + job.service;
+        busy += job.service;
+        while (next <= i && jobs[next].start <= job.arrival) next++;
+        peakWaiting = Math.max(peakWaiting, i + 1 - next);
+      }
+      const waits = jobs.map((job) => job.wait).sort((a, b) => a - b);
+      const finish = Math.max(...free);
+      const ends = {
+        served: jobs.length,
+        peakWaiting,
+        meanWait: waits.reduce((a, b) => a + b, 0) / jobs.length,
+        p90Wait: waits[Math.ceil(jobs.length * 0.9) - 1],
+        finish,
+        utilization: busy / ((finish - jobs[0].arrival) * free.length),
+      };
+      return { config: structuredClone(config), ends, jobs };
+    }
+
+    function parseProposal(data) {
+      if (data?.model?.version === "queue-1") {
+        queueJobs(data.model);
+        return draftEnvelope(data);
+      }
+      return parseDraft(JSON.stringify(data));
+    }
+    function conversationPrompt(state, message) {
+      if (typeof message !== "string" || !message.trim() || message.length > 2000)
+        throw Error("Write a message of up to 2,000 characters.");
+      const context = {
+        history: (state.history ?? []).slice(-8),
+        draft: state.draft ?? null,
+        result: state.result ?? null,
+        message: message.trim(),
+      };
+      const prompt = `You help build SimStack simulations. Respond with JSON only, no code or markdown.
+    Return {"reply":"one short question or explanation"} when essential information is missing or answering a question.
+    Otherwise return {"reply":"short explanation of changes","draft":{"assumptions":["..."],"model":{...}}}.
+    Use the latest draft and preserve unchanged settings. Give complete replacements. Label invented inputs. Never invent measured results. Result is a local run summary for the current draft only.
+    Choose one of two formats. For deterministic queues with identical parallel servers, FIFO, minutes, use exactly {"assumptions":["Each customer needs five minutes"],"model":{"version":"queue-1","servers":2,"batches":[[0,30,2,5]]}}. Each batch is [first arrival minute,count,spacing minutes,service minutes]. Integers 0–1000000, positive count and service, max 100 servers, 100 batches, 20000 customers total. Results include peakWaiting, meanWait, p90Wait, finish and utilization fraction.
+    For other numerical scenarios apply these instructions to the draft field only:
+    ${draftPrompt("See conversation below.")}
+    Conversation JSON: ${JSON.stringify(context)}`;
+      if (new TextEncoder().encode(prompt).length > 48000)
+        throw Error("Conversation too large. Start a new chat or shorten your message.");
+      return prompt;
+    }
+    async function chatTurn(state, message, generate) {
+      const raw = await generate(conversationPrompt(state, message));
+      if (typeof raw !== "string" || raw.length > 32000) throw Error("Expected a short JSON reply.");
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        throw Error("Expected a JSON reply. Try a shorter request or check the pasted text.");
+      }
+      if (
+        typeof data?.reply !== "string" ||
+        !data.reply.trim() ||
+        data.reply.length > 1500 ||
+        Object.keys(data).some((k) => !["reply", "draft"].includes(k))
+      )
+        throw Error("Expected a short reply and optional draft.");
+      const draft = data.draft == null ? state.draft : parseProposal(data.draft);
+      return {
+        history: [...(state.history ?? []), { user: message.trim(), assistant: data.reply }].slice(-8),
+        draft,
+        result: data.draft == null ? state.result : undefined,
+      };
+    }
+    function previewProposal(draft) {
+      const { model } = parseProposal(draft);
+      if (model.version === "queue-1") return runQueue(model).ends;
+      const run = execute(model);
+      return { metric: model.metric, ...run.path.at(-1) };
     }
     // END EMBEDDED ENGINE
     function model(name, unit, steps, metric, states, rules, runs = 100) {
@@ -3768,6 +3897,216 @@
           ["event", "cash", "-5000", 6],
         ],
       },
+    };
+    let conversation = {},
+      previousTurn;
+    $("chat").onclick = () => {
+      dialog(
+        "Build with AI",
+        `<section id="assistant">
+        <div id="connect"></div>
+        <div id="thread" role="log"></div>
+        <div id="proposal"></div>
+        <label id="compose">What would you like to simulate?
+        <textarea id="message" rows="3" maxlength="2000" placeholder="We have two cashiers. How long will 30 customers wait if one arrives every two minutes?"></textarea></label>
+        <div class="labrow"><button id="sendChat" class="primary">Send</button><button id="demoChat">Try queue example</button><button id="undoChat">Undo turn</button><button id="clearChat">New chat</button></div>
+        <div role="status" id="feedback"></div>
+        <details id="manualChat"><summary>Use another assistant manually</summary>
+        <p>Write your message above. Copy the full prompt into your assistant, then paste its JSON reply here.</p>
+        <button id="copyChat">Show prompt</button><textarea hidden readonly aria-label="Conversation prompt" id="chatPrompt" rows="5"></textarea>
+        <label>Assistant JSON<textarea id="chatJSON" rows="3" maxlength="32000"></textarea></label><button id="pasteChat">Use reply</button></details>
+        <p>Chat stays in this tab until reset or reload. Only send information you want to share. Simulated results depend on your assumptions.</p></section>`,
+      );
+      const root = $("assistant"),
+        msg = $("message"),
+        feedback = $("feedback"),
+        thread = $("thread"),
+        proposal = $("proposal"),
+        send = $("sendChat");
+      if (localAI) {
+        $("connect").innerHTML =
+          '<label>OpenAI API key<input id="chatKey" type="password" autocomplete="off" placeholder="Used until you close this window"></label><p>Send shares your message, up to eight recent exchanges, the current chat draft and its latest preview with OpenAI. API charges may apply. Closing clears the key.</p>';
+      } else {
+        send.hidden = true;
+        $("connect").append(
+          element(
+            "p",
+            "For direct OpenAI chat, run python3 builder/launch.py from the SimStack repository. Here you can try a local example or exchange prompts with any assistant.",
+          ),
+        );
+        $("manualChat").open = true;
+      }
+      let pending = false;
+      function clearPaste() {
+        $("chatPrompt").hidden = true;
+        $("chatPrompt").value = $("chatJSON").value = "";
+      }
+      msg.oninput = clearPaste;
+      function paint() {
+        thread.replaceChildren();
+        for (const item of conversation.history ?? []) {
+          thread.append(element("p", "You · " + item.user), element("p", item.assistant));
+        }
+        thread.scrollTop = thread.scrollHeight;
+        proposal.replaceChildren();
+        $("undoChat").hidden = !previousTurn;
+        $("demoChat").hidden = !!conversation.history;
+        const { draft, result } = conversation;
+        if (!draft) return;
+        const { model, assumptions } = draft,
+          queue = model.version === "queue-1";
+        const title = queue
+          ? model.servers + " servers · FIFO queue"
+          : model.name + " · " + model.steps + " " + model.unit + " · " + model.runs + " runs";
+        const list = element("ul"),
+          details = element("details");
+        for (const line of assumptions) list.append(element("li", line));
+        details.append(
+          element("summary", "Inspect model"),
+          element("pre", JSON.stringify(model, null, 2)),
+        );
+        proposal.append(element("h3", title), list, details);
+        if (result) {
+          const r = result;
+          proposal.append(
+            element(
+              "p",
+              queue
+                ? r.served +
+                    " served · " +
+                    pretty(r.meanWait) +
+                    " min average wait · " +
+                    pretty(r.p90Wait) +
+                    " min P90 · " +
+                    r.peakWaiting +
+                    " waiting at peak · finished at minute " +
+                    r.finish
+                : "Final " +
+                    r.metric +
+                    " · mean " +
+                    pretty(r.mean) +
+                    " · P10–P90 " +
+                    pretty(r.low) +
+                    " to " +
+                    pretty(r.high),
+            ),
+          );
+        }
+        const row = element("div");
+        row.className = "labrow";
+        const run = button("Run preview", "Run preview", () => {
+          try {
+            conversation = { ...conversation, result: previewProposal(draft) };
+            clearPaste();
+            paint();
+            feedback.textContent = "Ran locally. Ask a follow-up to discuss these results.";
+          } catch (e) {
+            feedback.textContent = e.message;
+          }
+        });
+        run.className = "primary";
+        row.append(
+          run,
+          button("Save model", "Save model", () => download(model, "SimStack-chat-model.json")),
+        );
+        if (!queue)
+          row.append(
+            button("Replace Advanced model", "Replace Advanced model", () => {
+              m = structuredClone(model);
+              last = null;
+              $("modal").close();
+              mode(true);
+              $("status").textContent = "Draft assumptions: " + assumptions.join(" ");
+            }),
+          );
+        proposal.append(row);
+      }
+      async function submit(generate, text = msg.value) {
+        if (pending) return;
+        pending = true;
+        feedback.textContent = "Preparing reply…";
+        root.querySelectorAll("input,textarea,button").forEach((el) => (el.disabled = true));
+        try {
+          const next = await chatTurn(conversation, text, generate);
+          if (!root.isConnected || !$("modal").open) return;
+          previousTurn = conversation;
+          conversation = next;
+          msg.value = "";
+          clearPaste();
+          paint();
+          feedback.textContent = "";
+        } catch (e) {
+          feedback.textContent = e.message;
+        } finally {
+          pending = false;
+          root.querySelectorAll("input,textarea,button").forEach((el) => (el.disabled = false));
+          if (root.isConnected && $("modal").open) msg.focus();
+        }
+      }
+      if (localAI)
+        send.onclick = () =>
+          submit(async (prompt) => {
+            const key = $("chatKey").value.trim();
+            if (!key) throw Error("Enter an OpenAI key or use the manual option.");
+            const res = await fetch("/chat", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "X-Session": sessionToken },
+              body: JSON.stringify({ key, prompt }),
+            });
+            const data = await res.json();
+            if (!res.ok)
+              throw Error(data.text || "Chat request failed. Check your key and connection.");
+            return data.text;
+          });
+      $("copyChat").onclick = () => {
+        try {
+          const box = $("chatPrompt");
+          box.value = conversationPrompt(conversation, msg.value);
+          box.hidden = false;
+          box.select();
+          feedback.textContent = "";
+        } catch (e) {
+          feedback.textContent = e.message;
+        }
+      };
+      $("pasteChat").onclick = () => submit(() => $("chatJSON").value);
+      $("demoChat").onclick = () =>
+        submit(
+          () =>
+            JSON.stringify({
+              reply:
+                "I added a rush of ten customers at minute 30. Run the preview, then ask to try a third server.",
+              draft: {
+                assumptions: [
+                  "One line, two servers, no breaks.",
+                  "30 arrivals two minutes apart need five minutes each. The ten extra arrivals need four minutes each.",
+                ],
+                model: {
+                  version: "queue-1",
+                  servers: 2,
+                  batches: [
+                    [0, 30, 2, 5],
+                    [30, 10, 0, 4],
+                  ],
+                },
+              },
+            }),
+          "Model a service desk with a rush at minute 30.",
+        );
+      function reset(next) {
+        conversation = next;
+        previousTurn = undefined;
+        msg.value = "";
+        feedback.textContent = "";
+        clearPaste();
+        paint();
+      }
+      $("undoChat").onclick = () => reset(previousTurn);
+      $("clearChat").onclick = () => {
+        reset({});
+        if (localAI) $("chatKey").value = "";
+      };
+      paint();
     };
     $("describe").onclick = () => {
       dialog(

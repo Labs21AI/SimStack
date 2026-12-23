@@ -6,6 +6,14 @@ Use the JavaScript runtime for agent decisions and connected worlds, the offline
 builder for interactive experiments, or the Python package for paired Monte Carlo
 comparisons. Each works independently without runtime dependencies.
 
+## Build with AI
+
+Run `python3 builder/launch.py`, choose **Build with AI** and enter your
+OpenAI API key. Ask a question, review assumptions, run a preview and
+revise the model in conversation. Try the service queue example without
+a key or use another assistant by copying prompts.
+[Conversation guide and provider API](docs/conversations.md)
+
 ## Run an experiment from the terminal
 
 With Node.js 20+ in a checkout, run

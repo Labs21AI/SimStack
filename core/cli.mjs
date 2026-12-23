@@ -1,7 +1,14 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MPL-2.0
 import { readFileSync } from "node:fs";
-import { execute, runWorldModel, comparePolicies, runPopulation, experiment } from "./index.mjs";
+import {
+  execute,
+  runWorldModel,
+  comparePolicies,
+  runPopulation,
+  runQueue,
+  experiment,
+} from "./index.mjs";
 
 const help = `Usage: node core/cli.mjs run|compare|validate|experiment FILE [--demand FILE] [--summary]
 Use - for stdin. JSON goes to stdout. Compare requires a connected world.`;
@@ -31,7 +38,11 @@ function main([command, file, ...args]) {
   if (raw.customRank) throw Error("Replay custom rank functions through the JS API");
   const data = raw.world ?? raw.config ?? raw;
   let result;
-  if (data.version === "population-1") {
+  if (data.version === "queue-1") {
+    if (command === "compare" || demand !== undefined) throw Error("Expected a connected world");
+    const run = runQueue(data);
+    result = summary ? run.ends : run;
+  } else if (data.version === "population-1") {
     if (command === "compare" || demand !== undefined) throw Error("Expected a connected world");
     const run = runPopulation(data, { inspect: raw.person?.id });
     result = summary ? run.ends : run;
@@ -39,7 +50,11 @@ function main([command, file, ...args]) {
     if (command === "compare") {
       const pair = comparePolicies(data, { demand });
       result = summary
-        ? { fixed: pair.fixed.ends.delivered, adaptive: pair.adaptive.ends.delivered, delta: pair.delta }
+        ? {
+            fixed: pair.fixed.ends.delivered,
+            adaptive: pair.adaptive.ends.delivered,
+            delta: pair.delta,
+          }
         : pair;
     } else {
       const run = runWorldModel(data, { demand });
