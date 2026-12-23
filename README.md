@@ -8,6 +8,14 @@ is a lucky draw for its competitors too.
 
 Development preview · Python 3.10+ · no runtime dependencies
 
+## Visual builder
+
+[Open the builder guide](builder/README.md) or download [SimStack.html](builder/SimStack.html)
+and open it in a browser. Run the bridge closure example, select a template,
+or build a new model with states, formulas, transfers and scheduled events.
+Export your model for replay in the editor or the standalone JavaScript runtime.
+The optional Python launcher adds an AI report. Simulations work offline.
+
 ## Run from the repository root
 
 ```sh

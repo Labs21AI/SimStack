@@ -1,0 +1,1816 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>SimStack • Scenario builder</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: dark;
+      --bg: #080b0e;
+      --panel: #101419;
+      --line: #252c33;
+      --muted: #9da9b6;
+      --mint: #4af2ad;
+      --ink: #f3f6fa;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font:
+        14px/1.5 Inter,
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Arial,
+        sans-serif;
+    }
+    button,
+    input,
+    select,
+    textarea {
+      font: inherit;
+      color: inherit;
+      background: #151b21;
+      border: 1px solid #303840;
+      border-radius: 9px;
+      padding: 9px 13px;
+      min-width: 0;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button {
+      font-weight: 550;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    button:hover {
+      background: #20292f;
+      border-color: #57706b;
+    }
+    :focus-visible {
+      outline: 2px solid var(--mint);
+      outline-offset: 2px;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: wait;
+    }
+    header,
+    nav,
+    .row,
+    .brand,
+    .entry,
+    .heading {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header {
+      height: 70px;
+      border-bottom: 1px solid var(--line);
+      padding: 0 4vw;
+    }
+    .brand {
+      font-size: 21px;
+      letter-spacing: -1px;
+      font-weight: 750;
+      gap: 9px;
+    }
+    .brand svg {
+      color: var(--mint);
+    }
+    nav {
+      margin-left: auto;
+    }
+    small,
+    p,
+    .muted {
+      color: var(--muted);
+    }
+    small {
+      font-size: 12px;
+    }
+    p {
+      margin: 6px 0 15px;
+    }
+    h1,
+    h2,
+    h3 {
+      margin: 0;
+      line-height: 1.2;
+      letter-spacing: -0.035em;
+    }
+    h1 {
+      font-size: clamp(25px, 3vw, 38px);
+    }
+    h2 {
+      font-size: 19px;
+    }
+    main {
+      width: min(92%, 1480px);
+      margin: 26px auto;
+    }
+    .tag {
+      font:
+        600 11px/1.5 ui-monospace,
+        monospace;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .green {
+      color: var(--mint);
+    }
+    .heading {
+      margin: 7px 0 22px;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .primary {
+      color: #042619;
+      background: var(--mint);
+      border: 0;
+      padding: 13px 22px;
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .primary:hover {
+      background: #91ffd1;
+    }
+    .panel,
+    aside,
+    dialog {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--panel);
+    }
+    aside,
+    .panel,
+    .heading > .row {
+      min-width: 0;
+    }
+    aside {
+      padding: 18px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 239px 1fr;
+      gap: 16px;
+    }
+    .entry {
+      width: 100%;
+      justify-content: start;
+      padding: 10px 12px;
+      margin: 8px 0;
+      background: #151a20;
+      border: 1px solid #2b323a;
+      cursor: grab;
+    }
+    .entry b {
+      margin-left: auto;
+      font-size: 18px;
+      font-weight: 400;
+      color: var(--muted);
+    }
+    .entry.active {
+      border-color: #2b5949;
+      background: #122720;
+    }
+    .entry.active b {
+      color: var(--mint);
+    }
+    .icon {
+      width: 29px;
+      height: 29px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      font: 800 21px Arial;
+      border-radius: 8px;
+      color: white;
+      background: var(--color);
+    }
+    .bar {
+      padding: 15px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--line);
+    }
+    .canvas {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr 1fr;
+      align-items: center;
+      gap: 9%;
+      position: relative;
+      padding: 32px 5%;
+      min-height: 345px;
+      background:
+        radial-gradient(ellipse at center, #1d58451f, transparent 70%),
+        radial-gradient(#263038 1px, transparent 1px) 0 0/18px 18px,
+        #0b1014;
+      border-radius: 0 0 16px 16px;
+    }
+    .over {
+      outline: 2px dashed var(--mint);
+      outline-offset: -6px;
+    }
+    #wires {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .node,
+    .channel {
+      position: relative;
+      border: 1px solid #3a474e;
+      background: #141c22;
+      border-radius: 13px;
+      box-shadow: 0 8px 24px #0004;
+    }
+    .node {
+      padding: 18px;
+      display: grid;
+      gap: 8px;
+      min-width: 0;
+    }
+    .node svg {
+      color: var(--mint);
+    }
+    .node strong {
+      font-size: clamp(18px, 2vw, 29px);
+      letter-spacing: -1px;
+    }
+    .node input {
+      width: 100%;
+      padding: 5px 7px;
+      font-size: clamp(16px, 1.6vw, 24px);
+      font-weight: bold;
+    }
+    #sink {
+      background: linear-gradient(145deg, #123329, #101c1d);
+      border-color: #326953;
+    }
+    .channel {
+      display: flex;
+      align-items: center;
+      padding: 11px;
+      gap: 10px;
+    }
+    .channel span {
+      flex: 1;
+    }
+    .channel button {
+      padding: 3px 6px;
+      background: none;
+      border: none;
+      color: #abb6c1;
+      font-size: 19px;
+    }
+    .channel button:hover {
+      color: white;
+      background: #283139;
+    }
+    #channels {
+      display: grid;
+      gap: 13px;
+      min-width: 0;
+    }
+    #channels:empty:after {
+      content: "Drop a platform here";
+      padding: 30px;
+      border: 1px dashed #638e80;
+      text-align: center;
+      background: #152320;
+      border-radius: 12px;
+    }
+    #config {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 15px 20px;
+      border-top: 1px solid var(--line);
+    }
+    #config label {
+      flex: 1;
+      min-width: 98px;
+    }
+    label {
+      display: grid;
+      gap: 5px;
+      font-size: 13px;
+      color: #c1cbd5;
+    }
+    label input,
+    label select,
+    textarea {
+      width: 100%;
+      color: white;
+    }
+    #result {
+      margin-top: 18px;
+      overflow: hidden;
+    }
+    .report {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr;
+      gap: 26px;
+      padding: 22px;
+    }
+    #chart svg {
+      width: 100%;
+      display: block;
+    }
+    #chart {
+      min-width: 0;
+    }
+    .track {
+      height: 6px;
+      background: #242d34;
+      border-radius: 3px;
+      overflow: hidden;
+      margin: 7px 0 14px;
+    }
+    .track div {
+      height: 100%;
+    }
+    dialog {
+      padding: 24px;
+      color: white;
+      width: min(440px, 94vw);
+    }
+    dialog::backdrop {
+      background: #000a;
+      backdrop-filter: blur(5px);
+    }
+    dialog label {
+      margin: 16px 0;
+    }
+    dialog .row,
+    .spread {
+      justify-content: space-between;
+    }
+    #status {
+      margin: 12px 0;
+      color: #ffd08b;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    #analysis {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    #title {
+      overflow-wrap: anywhere;
+    }
+    footer {
+      margin: 18px 0 36px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    @media (max-width: 1040px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+      #library {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+        gap: 6px;
+      }
+      .entry {
+        margin: 0;
+        padding: 7px;
+        gap: 6px;
+      }
+      .entry {
+        width: auto;
+        flex: none;
+      }
+      aside {
+        padding: 12px 16px;
+      }
+    }
+    @media (max-width: 720px) {
+      header {
+        height: 60px;
+      }
+      header .tag,
+      .desktop {
+        display: none;
+      }
+      nav {
+        gap: 5px;
+      }
+      button {
+        padding: 8px;
+        font-size: 13px;
+      }
+      .canvas {
+        grid-template-columns: 1fr;
+        gap: 22px;
+        padding: 18px;
+      }
+      .node {
+        grid-template-columns: auto 1fr 100px;
+        align-items: center;
+        padding: 12px;
+      }
+      .node small {
+        display: none;
+      }
+      #channels {
+        gap: 7px;
+      }
+      #channels:before,
+      #channels:after {
+        content: "";
+        height: 22px;
+        width: 1px;
+        background: var(--mint);
+        position: absolute;
+        left: 50%;
+        transform: translateY(-100%);
+      }
+      #channels:after {
+        bottom: -44px;
+      }
+      #channels {
+        position: relative;
+      }
+      #wires {
+        display: none;
+      }
+      .report {
+        grid-template-columns: 1fr;
+        padding: 15px;
+      }
+      main {
+        margin: 16px auto;
+      }
+      .heading > .row {
+        width: 100%;
+        justify-content: space-between;
+      }
+      #config {
+        gap: 9px;
+        padding: 12px;
+      }
+      #config label {
+        min-width: 42%;
+      }
+      .bar {
+        padding: 12px;
+      }
+    }
+    #board {
+      padding: 18px;
+      background:
+        radial-gradient(#273239 1px, transparent 1px) 0 0/18px 18px,
+        #0a0f13;
+      border-radius: 0 0 16px 16px;
+    }
+    #clock,
+    #stocks,
+    .step,
+    .stock {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #clock,
+    #stocks {
+      flex-wrap: wrap;
+    }
+    #clock {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--line);
+    }
+    #clock label {
+      flex: 1;
+      min-width: 95px;
+    }
+    #clock label:last-child {
+      flex: 1.6;
+    }
+    #studio input,
+    #studio select {
+      width: 100%;
+      padding: 8px;
+      color: #f7f8fa;
+    }
+    #stocks,
+    #rules {
+      margin: 10px 0 18px;
+      display: grid;
+      gap: 9px;
+    }
+    #stocks {
+      grid-template-columns: repeat(auto-fit, minmax(min(225px, 100%), 1fr));
+    }
+    .stock,
+    .step {
+      padding: 10px;
+      background: #10191f;
+      border-radius: 10px;
+      border: 1px solid #293740;
+      border-left: 3px solid var(--tone, #47e7bc);
+    }
+    .stock input:first-child {
+      color: #68eac5 !important;
+    }
+    .stock input:nth-child(2) {
+      width: 70% !important;
+    }
+    .step b {
+      color: var(--tone);
+      flex: none;
+      width: 78px;
+    }
+    .step select,
+    .step input[type="number"] {
+      max-width: 120px;
+    }
+    .step input[type="text"] {
+      font-family: ui-monospace, monospace;
+      flex: 1;
+    }
+    .step button,
+    .stock button {
+      background: transparent;
+      border: 0;
+      padding: 4px 7px;
+    }
+    .step button:hover,
+    .stock button:hover {
+      background: #23303c;
+    }
+    #rules:empty:after {
+      content: "Add a rule from the block library to change your states.";
+      padding: 20px;
+      border: 1px dashed #395551;
+    }
+    #palette .entry {
+      justify-content: flex-start;
+    }
+    #palette i {
+      font-style: normal;
+    }
+    #palette {
+      margin-bottom: 12px;
+    }
+    #loadModel,
+    #storeModel {
+      font-size: 12px;
+      padding: 8px;
+    }
+    #studio summary {
+      cursor: pointer;
+      color: var(--muted);
+    }
+    #trace {
+      width: 100%;
+      accent-color: var(--mint);
+    }
+    #ends {
+      display: grid;
+      gap: 12px;
+      overflow-wrap: anywhere;
+    }
+    #ends .row {
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+    #metricChart {
+      min-width: 0;
+    }
+    #metricChart svg {
+      width: 100%;
+      display: block;
+    }
+    #readout {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    @media (max-width: 1040px) {
+      #palette {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+        gap: 6px;
+      }
+      #studio aside hr {
+        display: none;
+      }
+    }
+    @media (max-width: 850px) {
+      .step {
+        flex-wrap: wrap;
+      }
+      .step input[type="text"] {
+        min-width: 100%;
+        order: 5;
+      }
+      .step b {
+        width: auto;
+      }
+      .step select,
+      .step input[type="number"] {
+        max-width: 98px;
+      }
+      #board {
+        padding: 10px;
+      }
+      #clock label {
+        min-width: 42%;
+      }
+    }
+  </style>
+  <header>
+    <div class="brand">
+      <svg width="30" height="30" viewBox="0 0 30 30" fill="currentColor">
+        <path d="M1 8 15 1 29 8 15 15Z" />
+        <path d="m1 12 14 7 14-7v5l-14 7-14-7Z" opacity=".75" />
+        <path d="m1 20 14 7 14-7v3l-14 7-14-7Z" opacity=".4" /></svg
+      >SimStack
+    </div>
+    <span class="tag">/ &nbsp; Builder</span>
+    <nav><button id="templates">Templates</button><button id="settings">⚙︎ Settings</button></nav>
+  </header>
+  <main>
+    <div class="tag green">Simulation studio</div>
+    <div class="heading">
+      <div class="row">
+        <h1 id="title"></h1>
+        <button id="edit" aria-label="Edit scenario">✎</button>
+      </div>
+      <div class="row">
+        <span class="muted" id="mode">Local · No key required</span
+        ><button id="run" class="primary">▶︎ &nbsp;Run simulation</button>
+      </div>
+    </div>
+    <section id="studio">
+      <div class="layout">
+        <aside>
+          <h2>Block library</h2>
+          <p>Drag or tap to add.</p>
+          <div id="palette"></div>
+          <hr style="border: 0; border-top: 1px solid var(--line); margin: 18px 0" />
+          <button id="storeModel">Save model ↓</button>
+          <button id="loadModel">Import ↑</button>
+          <input hidden type="file" accept=".json" id="loadFile" />
+        </aside>
+        <section class="panel">
+          <div class="bar">
+            <b>Simulation clock</b><small>Each run starts from the same initial values.</small>
+          </div>
+          <div id="clock"></div>
+          <div id="board">
+            <div class="tag green">01 &nbsp; Initial state</div>
+            <div id="stocks"></div>
+            <div class="tag green">02 &nbsp; Each step · top to bottom</div>
+            <div id="rules"></div>
+            <details>
+              <summary>Formula guide</summary>
+              <p>
+                Use state names, tick (starts at 1), + − * /, parentheses, comparisons, min(a,b),
+                max(a,b), uniform(low,high) or if(test,yes,no). Example: if(waiting > 50, 10, 0).
+                Transfer moves available units only. Events add their value once. All scenarios are
+                illustrative.
+              </p>
+            </details>
+          </div>
+        </section>
+      </div>
+    </section>
+    <div class="layout">
+      <aside>
+        <h2>Platform blocks</h2>
+        <p>Drag or tap to add.</p>
+        <div id="library"></div>
+        <small class="desktop">Select a checked block again to remove it.</small>
+      </aside>
+      <section class="panel">
+        <div class="bar">
+          <div class="row"><span class="green">◉</span><b>Distribution map</b></div>
+          <small id="summary"></small><button id="clear">Clear channels</button>
+        </div>
+        <div class="canvas" id="canvas">
+          <svg id="wires" aria-hidden="true"></svg>
+          <div id="source" class="node">
+            <svg
+              width="30"
+              height="30"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              viewBox="0 0 24 24"
+            >
+              <circle cx="9" cy="7" r="4" />
+              <path d="M2 21v-3a7 6 0 0 1 14 0v3M16 4q7 4 0 7M18 13q5 1 4 8" />
+            </svg>
+            <label for="people" class="tag">Audience</label>
+            <input type="number" id="people" value="10000" min="1" max="1000000" required />
+            <small>Synthetic users</small>
+          </div>
+          <div id="channels"></div>
+          <div class="node" id="sink">
+            <svg
+              width="30"
+              height="30"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              viewBox="0 0 24 24"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <circle cx="12" cy="12" r="6" />
+              <circle cx="12" cy="12" r="2" />
+            </svg>
+            <span class="tag green">Unique reach</span><strong id="total">—</strong
+            ><small id="percent">Run to calculate</small>
+          </div>
+        </div>
+        <div id="config">
+          <label>Duration (days)<input type="number" min="1" max="90" required id="days" /></label>
+          <label
+            >Initial reach (%)<input type="number" min="0" max="100" required id="start" step="0.1"
+          /></label>
+          <label
+            >Reshare chance (%)<input type="number" min="0" max="100" required id="share" step="0.1"
+          /></label>
+          <label
+            >Feed discovery (%)<input type="number" min="0" max="100" required id="discovery" step="0.1"
+          /></label>
+        </div>
+      </section>
+    </div>
+    <div role="status" id="status"></div>
+    <section id="result" class="panel" hidden>
+      <div class="bar">
+        <h2>Simulation report</h2>
+        <div class="row">
+          <button id="ai">✦ AI analysis</button><button id="export">Export JSON ↓</button>
+        </div>
+      </div>
+      <div id="delta" style="padding: 14px 22px 0" class="green"></div>
+      <div class="report" id="generalReport">
+        <div id="metricChart"></div>
+        <div>
+          <p class="tag">Final state · mean</p>
+          <div id="ends"></div>
+        </div>
+      </div>
+      <div class="report" id="socialReport">
+        <div id="chart"></div>
+        <div>
+          <div class="tag">First contact by channel</div>
+          <p id="caption"></p>
+          <div id="bars"></div>
+        </div>
+      </div>
+      <div id="analysis" style="padding: 0 20px 16px" aria-live="polite"></div>
+    </section>
+    <footer>
+      <details>
+        <summary>How this simulation works</summary>
+        <p>
+          Each person can be reached once. Initial reach seeds the audience on day zero. Each day,
+          unreached people have a chance of seeing the story on each selected platform via feed discovery
+          or reshares from yesterday’s new audience. Platform weights scale both chances. The first
+          successful channel gets credit, in randomized order per person. Day zero has no channel
+          attribution.
+        </p>
+        <p>
+          Weights and rates are illustrative assumptions, not measured platform data. All users are
+          eligible for all active platforms. Text provides context for the optional AI report only.
+          Comparisons use one sample per configuration. Changes in platform count also change random draw
+          order. Try other seeds before drawing conclusions. This models exposure to a story, not
+          beliefs, military events or real-world outcomes.
+        </p>
+      </details>
+    </footer>
+  </main>
+  <dialog id="modal">
+    <div class="row spread">
+      <h2 id="heading"></h2>
+      <button id="close" aria-label="Close">×</button>
+    </div>
+    <div id="body"></div>
+  </dialog>
+  <script>
+    "use strict";
+    const $ = (id) => document.getElementById(id);
+    const platforms = {
+      Facebook: ["f", "#3279ed", 1],
+      Instagram: ["◎", "#ce4689", 1.15],
+      TikTok: ["♪", "#097f87", 1.4],
+      X: ["𝕏", "#646e82", 1.25],
+      WhatsApp: ["✆︎", "#148d61", 0.7],
+      YouTube: ["▶︎", "#e54152", 0.85],
+    };
+    const presets = [
+      [
+        "World war news",
+        "A breaking report of a fictional world war spreads online.",
+        10000,
+        14,
+        1,
+        24,
+        1,
+        ["Facebook", "Instagram", "TikTok"],
+      ],
+      ["Product launch", "A new product goes on sale.", 5000, 7, 2, 16, 0.6, ["Instagram", "YouTube"]],
+      [
+        "Community alert",
+        "A local transit disruption is announced.",
+        25000,
+        5,
+        5,
+        35,
+        2,
+        ["WhatsApp", "Facebook"],
+      ],
+      ["Custom scenario", "", 10000, 10, 1, 15, 1, []],
+    ];
+    const fields = ["people", "days", "start", "share", "discovery"];
+    const fmt = (x) => x.toLocaleString("en-US");
+    const icon = (id) =>
+      '<i class="icon" style="--color:' + platforms[id][1] + '">' + platforms[id][0] + "</i>";
+    let active,
+      weights,
+      context,
+      report,
+      previous,
+      seed = 42;
+    function invalidate() {
+      report = null;
+      $("result").hidden = true;
+      $("total").textContent = "—";
+      $("percent").textContent = "Run to calculate";
+      $("analysis").textContent = "";
+      $("status").textContent = "";
+    }
+    function preset([name, description, ...values]) {
+      $("title").textContent = name;
+      previous = null;
+      context = description;
+      fields.forEach((key, i) => ($(key).value = values[i]));
+      active = new Set(values[5]);
+      weights = Object.fromEntries(Object.entries(platforms).map(([k, v]) => [k, v[2]]));
+      render();
+    }
+    function dialog(title, html) {
+      $("heading").textContent = title;
+      $("body").innerHTML = html;
+      $("modal").showModal();
+    }
+    $("close").onclick = () => $("modal").close();
+    function audienceTemplates() {
+      dialog("Start from a template", "<p>Choosing a template replaces this scenario.</p>");
+      for (const p of presets) {
+        const b = document.createElement("button");
+        b.className = "entry";
+        b.textContent = p[0] + " · " + fmt(p[2]) + " users";
+        b.onclick = () => {
+          preset(p);
+          $("modal").close();
+        };
+        $("body").append(b);
+      }
+    }
+    $("edit").onclick = () => {
+      dialog(
+        "Scenario details",
+        '<label>Name<input id="name" maxlength="70"></label><label>Context for optional AI report<textarea rows="4" id="context" maxlength="1500"></textarea></label><button id="save">Save changes</button>',
+      );
+      $("name").value = $("title").textContent;
+      $("context").value = context;
+      $("save").onclick = () => {
+        $("title").textContent = $("name").value.trim() || "Untitled scenario";
+        context = $("context").value;
+        invalidate();
+        $("modal").close();
+      };
+    };
+    function change(id) {
+      if (active.has(id)) active.delete(id);
+      else active.add(id);
+      render();
+    }
+    function render() {
+      invalidate();
+      $("summary").textContent = active.size + " / 6 platforms";
+      $("library").replaceChildren();
+      $("channels").replaceChildren();
+      for (const id in platforms) {
+        const b = document.createElement("button");
+        b.draggable = true;
+        b.className = "entry" + (active.has(id) ? " active" : "");
+        b.setAttribute("aria-pressed", active.has(id));
+        b.innerHTML = icon(id) + id + "<b>" + (active.has(id) ? "✓" : "+") + "</b>";
+        b.onclick = () => {
+          change(id);
+          $("library").children[Object.keys(platforms).indexOf(id)].focus({ preventScroll: true });
+        };
+        b.ondragstart = (e) => e.dataTransfer.setData("text/plain", id);
+        $("library").append(b);
+      }
+      for (const id of active) {
+        const el = document.createElement("div");
+        el.className = "channel";
+        el.innerHTML =
+          icon(id) +
+          "<span>" +
+          id +
+          "<br><small>" +
+          weights[id] +
+          '× reach</small></span><button aria-label="Adjust ' +
+          id +
+          '">⚙︎</button><button aria-label="Remove ' +
+          id +
+          '">×</button>';
+        el.lastChild.onclick = () => change(id);
+        el.querySelector("button").onclick = () => {
+          dialog(
+            id,
+            '<label>Reach multiplier (0–5)<input type="number" min="0" max="5" step="0.01" required id="weight"></label><p>Scales the daily exposure probability. A value of zero disables new contacts.</p><button id="apply">Apply</button>',
+          );
+          $("weight").value = weights[id];
+          $("apply").onclick = () => {
+            if (!$("weight").reportValidity()) return;
+            weights[id] = +$("weight").value;
+            render();
+            $("modal").close();
+          };
+        };
+        $("channels").append(el);
+      }
+      requestAnimationFrame(wires);
+    }
+    function wires() {
+      const box = $("canvas").getBoundingClientRect();
+      let paths = "";
+      function link(from, to) {
+        const a = from.getBoundingClientRect(),
+          b = to.getBoundingClientRect();
+        const x = a.right - box.left,
+          y = a.top + a.height / 2 - box.top,
+          u = b.left - box.left,
+          v = b.top + b.height / 2 - box.top;
+        const mid = (x + u) / 2;
+        paths +=
+          '<path fill="none" stroke="#388f74" stroke-width="1.6" d="M' +
+          x +
+          " " +
+          y +
+          " C" +
+          mid +
+          " " +
+          y +
+          " " +
+          mid +
+          " " +
+          v +
+          " " +
+          u +
+          " " +
+          v +
+          '"/>';
+        for (const [cx, cy] of [
+          [x, y],
+          [u, v],
+        ])
+          paths += '<circle fill="#4af2ad" cx="' + cx + '" cy="' + cy + '" r="3"/>';
+      }
+      for (const el of $("channels").children) {
+        link($("source"), el);
+        link(el, $("sink"));
+      }
+      $("wires").innerHTML = paths;
+    }
+    new ResizeObserver(wires).observe($("canvas"));
+    $("canvas").ondragover = (e) => {
+      e.preventDefault();
+      $("canvas").classList.add("over");
+    };
+    $("canvas").ondragleave = () => $("canvas").classList.remove("over");
+    $("canvas").ondrop = (e) => {
+      e.preventDefault();
+      $("canvas").classList.remove("over");
+      const id = e.dataTransfer.getData("text/plain");
+      if (Object.hasOwn(platforms, id) && !active.has(id)) {
+        active.add(id);
+        render();
+      }
+    };
+    $("clear").onclick = () => {
+      active.clear();
+      render();
+    };
+    for (const key of fields) $(key).oninput = invalidate;
+
+    // Deterministic draws. Each trial of the inner loop represents one unreached person.
+    function simulate({ people, days, start, share, discovery, channels, seed }) {
+      function random() {
+        seed = (seed + 0x6d2b79f5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      }
+      const ids = Object.keys(channels).sort();
+      const first = Object.fromEntries(ids.map((k) => [k, 0]));
+      let fresh = Math.round((people * start) / 100),
+        reached = fresh;
+      const series = [reached];
+      for (let day = 1; day <= days; day++) {
+        const rate = discovery / 100 + ((share / 100) * fresh) / people;
+        const left = people - reached;
+        fresh = 0;
+        if (rate > 0)
+          for (let i = 0; i < left; i++) {
+            // Partial Fisher-Yates shuffle avoids systematic first-channel credit.
+            for (let j = 0; j < ids.length; j++) {
+              const k = j + Math.floor(random() * (ids.length - j));
+              [ids[j], ids[k]] = [ids[k], ids[j]];
+              const id = ids[j];
+              if (random() < Math.min(1, rate * channels[id])) {
+                fresh++;
+                first[id]++;
+                break;
+              }
+            }
+          }
+        reached += fresh;
+        series.push(reached);
+      }
+      return { series, first, reached };
+    }
+    function display({ config, series, first, reached }) {
+      $("result").hidden = false;
+      const comparable =
+        previous &&
+        ["seed", "people", "days", "scenario", "context"].every((k) => previous.config[k] === config[k]);
+      const delta = comparable ? reached - previous.reached : 0;
+      $("delta").textContent = comparable
+        ? (delta > 0 ? "+" : "") +
+          fmt(delta) +
+          " people vs previous run (" +
+          Object.keys(previous.config.channels).join(", ") +
+          ")"
+        : "Change a platform or rate and run again to compare reach.";
+      previous = report;
+      $("total").textContent = fmt(reached);
+      $("percent").textContent =
+        (Math.round((1000 * reached) / config.people) / 10).toFixed(1) + "% of audience";
+      const points = series
+        .map((n, i) => [8 + (584 * i) / config.days, 144 - (132 * n) / Math.max(reached, 1)].join(","))
+        .join(" ");
+      $("chart").innerHTML =
+        '<div class="row spread"><span class="tag">Cumulative reach</span><b>' +
+        fmt(reached) +
+        " people</b></div>" +
+        '<svg viewBox="0 0 600 155" role="img" aria-label="Unique people reached by day"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#45ffb4" stop-opacity=".3"/><stop offset="1" stop-color="#45ffb4" stop-opacity="0"/></linearGradient></defs>' +
+        '<path stroke="#27343a" d="M8 12H592 M8 78H592 M8 144H592"/><polygon fill="url(#fade)" points="8,144 ' +
+        points +
+        ' 592,144"/><polyline stroke="#4af2ad" stroke-width="3" fill="none" points="' +
+        points +
+        '"/></svg>' +
+        '<div class="row spread"><small>Day 0 · ' +
+        fmt(series[0]) +
+        "</small><small>Day " +
+        config.days +
+        " · " +
+        fmt(reached) +
+        "</small></div>";
+      $("caption").textContent = fmt(reached - series[0]) + " new people · seed " + config.seed;
+      $("bars").innerHTML = Object.entries(first)
+        .sort((a, b) => b[1] - a[1])
+        .map(
+          ([id, n]) =>
+            '<div class="row spread"><span>' +
+            id +
+            "</span><b>" +
+            fmt(n) +
+            '</b></div><div class="track"><div style="background:' +
+            platforms[id][1] +
+            ";width:" +
+            (100 * n) / Math.max(1, reached - series[0]) +
+            '%"></div></div>',
+        )
+        .join("");
+    }
+    $("run").onclick = () => {
+      invalidate();
+      if (!active.size) {
+        $("status").textContent = "Add at least one platform to run.";
+        return;
+      }
+      for (const id of fields) if (!$(id).reportValidity()) return;
+      const config = Object.fromEntries(fields.map((k) => [k, +$(k).value]));
+      if (config.people * config.days * active.size > 30000000) {
+        $("status").textContent =
+          "For a local run, reduce users, days or platforms to stay within 30 million exposure checks.";
+        return;
+      }
+      Object.assign(config, {
+        seed,
+        scenario: $("title").textContent,
+        context,
+        channels: Object.fromEntries([...active].map((id) => [id, weights[id]])),
+      });
+      report = { config, ...simulate(config) };
+      display(report);
+      $("result").scrollIntoView({ behavior: "instant", block: "nearest" });
+    };
+    $("export").onclick = () => download(report, "SimStack-run.json");
+    // Only the loopback launcher replaces this marker with its per-session value.
+    const sessionToken = "__LOCAL_SESSION__";
+    const localAI = location.hostname === "127.0.0.1" && sessionToken.length === 64;
+    $("settings").onclick = () => {
+      dialog(
+        "Run settings",
+        '<label>Random seed<input type="number" id="seed" min="0" max="4294967295" required></label><p>Reuse the seed with the same inputs to replay a run.</p><h3>Optional AI report</h3><p id="hint"></p><button id="save">Save settings</button>',
+      );
+      $("hint").textContent = localAI
+        ? "Select AI analysis after a run to use an OpenAI key once."
+        : "For AI analysis, run python builder/launch.py from the repository. Local simulations need no key.";
+      $("seed").value = seed;
+      $("save").onclick = () => {
+        if (!$("seed").reportValidity()) return;
+        if (seed !== +$("seed").value) {
+          seed = +$("seed").value;
+          invalidate();
+        }
+        $("modal").close();
+      };
+    };
+    $("modal").onclose = () => {
+      if (!$("modal").open) $("body").replaceChildren();
+    };
+    $("ai").onclick = () => {
+      if (!localAI) {
+        dialog(
+          "Optional AI report",
+          "<p>Download the repository and run <code>python builder/launch.py</code> to open the AI-enabled local app. Run your scenario there, then choose AI analysis and enter your own OpenAI key.</p><p>Or use Export JSON and share the report with your preferred assistant.</p>",
+        );
+        return;
+      }
+      dialog(
+        "Analyze with OpenAI",
+        '<p>This sends the scenario, context, settings and aggregate results to OpenAI (gpt-4.1-mini). API charges may apply. Your local launcher uses the key for this request only.</p><label>OpenAI API key<input id="key" type="password" autocomplete="off" required></label><button id="send">Send report</button>',
+      );
+      $("send").onclick = async () => {
+        const key = $("key").value.trim();
+        if (!key) return;
+        $("key").value = "";
+        $("modal").close();
+        const current = report;
+        $("ai").disabled = true;
+        $("analysis").textContent = "Analyzing…";
+        try {
+          const response = await fetch("/analyze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Session": sessionToken },
+            body: JSON.stringify({
+              key,
+              report: current.path
+                ? { config: current.config, ends: current.ends, final: current.path.at(-1) }
+                : current,
+            }),
+          });
+          const data = await response.json();
+          if (current === report) $("analysis").textContent = data.text || "No analysis returned.";
+        } catch {
+          if (current === report) $("analysis").textContent = "Could not connect to the local launcher.";
+        } finally {
+          $("ai").disabled = false;
+        }
+      };
+    };
+    // BEGIN EMBEDDED ENGINE
+    // Model v1: states are named numbers. Compile expressions into arithmetic closures only.
+    function formula(source, names) {
+      if (typeof source !== "string" || !source.trim() || source.length > 150)
+        throw Error("Use a formula of 1–150 characters.");
+      const tokens = source.match(/[A-Za-z_][A-Za-z_0-9]*|(?:\d*\.)?\d+|<=|>=|==|!=|\S/g);
+      let pos = 0;
+      const ops = {
+        "+": (a, b) => a + b,
+        "-": (a, b) => a - b,
+        "*": (a, b) => a * b,
+        "/": (a, b) => a / b,
+        "<": (a, b) => +(a < b),
+        ">": (a, b) => +(a > b),
+        "<=": (a, b) => +(a <= b),
+        ">=": (a, b) => +(a >= b),
+        "==": (a, b) => +(a === b),
+        "!=": (a, b) => +(a !== b),
+      };
+      function expect(t) {
+        if (tokens[pos++] !== t) throw Error("Expected " + t);
+      }
+      function atom() {
+        const token = tokens[pos++];
+        if (token === "(") {
+          const inner = expr();
+          expect(")");
+          return inner;
+        }
+        if (token === "-") {
+          const inner = atom();
+          return (s) => -inner(s);
+        }
+        if (/^([0-9]|\.)/.test(token) && Number.isFinite(+token)) return () => +token;
+        if (["min", "max", "uniform", "if"].includes(token)) {
+          expect("(");
+          const a = expr();
+          expect(",");
+          const b = expr();
+          if (token === "if") {
+            expect(",");
+            const c = expr();
+            expect(")");
+            return (s) => (a(s) ? b(s) : c(s));
+          }
+          expect(")");
+          if (token === "uniform")
+            return (s) => {
+              const low = a(s),
+                high = b(s);
+              return low + s.random() * (high - low);
+            };
+          return (s) => Math[token](a(s), b(s));
+        }
+        if (!names.has(token) && token !== "tick")
+          throw Error("Unknown variable: " + (token ?? "missing value"));
+        return (s) => s[token];
+      }
+      function expr(level = 0) {
+        if (level === 3) return atom();
+        const symbols = [
+          ["<", ">", "<=", ">=", "==", "!="],
+          ["+", "-"],
+          ["*", "/"],
+        ][level];
+        let out = expr(level + 1);
+        while (symbols.includes(tokens[pos])) {
+          const a = out,
+            op = ops[tokens[pos++]],
+            b = expr(level + 1);
+          out = (s) => {
+            const n = op(a(s), b(s));
+            if (!Number.isFinite(n)) throw Error("Non-finite result in " + source);
+            return n;
+          };
+        }
+        return out;
+      }
+      const fn = expr();
+      if (pos !== tokens.length) throw Error("Unexpected token: " + tokens[pos]);
+      return fn;
+    }
+    function compile(m) {
+      const integer = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
+      if (
+        m.version !== 1 ||
+        typeof m.name !== "string" ||
+        !m.name.trim() ||
+        m.name.length > 64 ||
+        !integer(m.steps, 1, 500) ||
+        !integer(m.runs, 1, 1000) ||
+        !integer(m.seed, 0, 4294967295) ||
+        !Array.isArray(m.states) ||
+        !Array.isArray(m.rules) ||
+        !integer(m.states.length, 1, 20) ||
+        m.rules.length > 40 ||
+        !["steps", "seconds", "minutes", "hours", "days", "months"].includes(m.unit)
+      )
+        throw Error("Use a name, 1–20 states, up to 40 rules, 1–500 steps, 1–1,000 runs and a valid seed.");
+      if (m.steps * m.runs * (m.rules.length + m.states.length) > 2000000)
+        throw Error("Reduce runs or steps to stay below two million block updates.");
+      if (
+        m.states.some((pair) => !Array.isArray(pair) || pair.length !== 2) ||
+        m.rules.some((r) => !Array.isArray(r) || r.length !== (["event", "move"].includes(r[0]) ? 4 : 3))
+      )
+        throw Error("Malformed state or rule.");
+      const names = new Set();
+      for (const [id, v] of m.states) {
+        if (
+          typeof id !== "string" ||
+          !/^[a-zA-Z][a-zA-Z_0-9]{0,23}$/.test(id) ||
+          ["tick", "min", "max", "random", "if", "uniform"].includes(id) ||
+          names.has(id) ||
+          !Number.isFinite(v)
+        )
+          throw Error(
+            "Check state " + id + ". Use unique short identifiers without spaces and numeric values.",
+          );
+        names.add(id);
+      }
+      if (!names.has(m.metric)) throw Error("Select an output state.");
+      const rules = m.rules.map(([kind, id, expression, param], index) => {
+        try {
+          if (!names.has(id) || !["add", "set", "move", "event"].includes(kind))
+            throw Error("Choose a valid target.");
+          if (kind === "move" && (!names.has(param) || param === id))
+            throw Error("Choose a different destination.");
+          if (kind === "event" && !integer(param, 1, m.steps))
+            throw Error("Choose an event step within the horizon.");
+          const calculate = formula(expression, names);
+          return (s) => {
+            if (kind === "event" && param !== s.tick) return;
+            const value = calculate(s);
+            if (kind === "move") {
+              const amount = Math.max(0, Math.min(value, s[id]));
+              s[id] -= amount;
+              s[param] += amount;
+            } else if (kind === "set") s[id] = value;
+            else s[id] += value;
+            if (!Number.isFinite(s[id]) || (kind === "move" && !Number.isFinite(s[param])))
+              throw Error("Overflow at step " + s.tick);
+          };
+        } catch (e) {
+          throw Error("Block " + (index + 1) + " · " + e.message);
+        }
+      });
+      return rules;
+    }
+    function execute(m) {
+      const rules = compile(m);
+      const samples = Array.from({ length: m.steps + 1 }, () => []);
+      const ends = Object.create(null);
+      let seed = m.seed;
+      const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+      for (let n = 0; n < m.runs; n++) {
+        const s = Object.fromEntries(m.states);
+        s.random = random;
+        samples[0].push(s[m.metric]);
+        for (s.tick = 1; s.tick <= m.steps; s.tick++) {
+          for (const step of rules) step(s);
+          samples[s.tick].push(s[m.metric]);
+        }
+        for (const [id] of m.states) ends[id] = (ends[id] ?? 0) + s[id] / m.runs;
+      }
+      const path = samples.map((row) => {
+        row.sort((a, b) => a - b);
+        const at = (q) => row[Math.ceil(q * m.runs) - 1];
+        return { mean: row.reduce((sum, x) => sum + x / m.runs, 0), low: at(0.1), high: at(0.9) };
+      });
+      if (!Object.values(ends).every(Number.isFinite) || !path.every((p) => Number.isFinite(p.mean)))
+        throw Error("Reduce input magnitudes.");
+      return { config: structuredClone(m), path, ends };
+    }
+    // END EMBEDDED ENGINE
+    function model(name, unit, steps, metric, states, rules, runs = 100) {
+      return {
+        version: 1,
+        name,
+        unit,
+        steps,
+        runs,
+        seed: 42,
+        metric,
+        states: Object.entries(states),
+        rules,
+      };
+    }
+    const models = [
+      model(
+        "Rush hour · bridge closure",
+        "minutes",
+        60,
+        "waiting",
+        { waiting: 32, crossed: 0, capacity: 24 },
+        [
+          ["event", "capacity", "-18", 15],
+          ["event", "capacity", "18", 35],
+          ["add", "waiting", "uniform(13, 23)"],
+          ["move", "waiting", "capacity", "crossed"],
+        ],
+      ),
+      model(
+        "Startup · cash runway",
+        "months",
+        24,
+        "cash",
+        { cash: 240000, revenue: 18000, cost: 35000 },
+        [
+          ["set", "revenue", "revenue * uniform(1.01, 1.085)"],
+          ["event", "cost", "5000", 10],
+          ["add", "cash", "revenue - cost"],
+        ],
+      ),
+      model(
+        "Energy · battery reserve",
+        "hours",
+        48,
+        "battery",
+        { battery: 90, demand: 8, power: 6, unmet: 0 },
+        [
+          ["set", "power", "uniform(1, 14)"],
+          ["add", "unmet", "max(0, demand - power - battery)"],
+          ["set", "battery", "min(100, max(0, battery + power - demand))"],
+        ],
+      ),
+      model(
+        "Motion · bouncing ball",
+        "seconds",
+        12,
+        "height",
+        { height: 100, velocity: 0, gravity: 9.81 },
+        [
+          ["add", "velocity", "-gravity"],
+          ["add", "height", "velocity"],
+          ["set", "velocity", "if(height <= 0, -velocity * 0.8, velocity)"],
+          ["set", "height", "max(0, height)"],
+        ],
+        1,
+      ),
+      model("Service · support queue", "hours", 24, "backlog", { backlog: 32, completed: 0, staff: 3 }, [
+        ["add", "backlog", "uniform(4, 18)"],
+        ["set", "staff", "if(backlog > 40, 5, 3)"],
+        ["move", "backlog", "staff * 3", "completed"],
+      ]),
+      model("Custom model", "steps", 20, "value", { value: 0 }, [], 1),
+    ];
+    const types = {
+      state: ["State", "◆", "#218465"],
+      add: ["Add", "+", "#2973c2"],
+      set: ["Set", "=", "#7253bd"],
+      move: ["Transfer", "→", "#138484"],
+      event: ["Event", "ϟ", "#b56332"],
+    };
+    let m,
+      last,
+      studioMode = true;
+    const socialSections = [document.querySelector("main > .layout"), document.querySelector("footer")];
+    function clearReports() {
+      invalidate();
+      $("analysis").textContent = "";
+    }
+    function element(tag, text) {
+      const e = document.createElement(tag);
+      if (text != null) e.textContent = text;
+      return e;
+    }
+    function button(text, label, fn) {
+      const b = element("button", text);
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      b.onclick = fn;
+      return b;
+    }
+    function control(label, value, fn, options) {
+      const input = element(Array.isArray(options) ? "select" : "input");
+      input.setAttribute("aria-label", label);
+      if (Array.isArray(options)) {
+        for (const name of options) input.add(new Option(name, name));
+      } else if (options === "number") {
+        input.type = "number";
+        input.step = "any";
+      } else input.type = "text";
+      input.value = value;
+      input.oninput = () => {
+        clearReports();
+        fn(input.type === "number" ? input.valueAsNumber : input.value);
+      };
+      return input;
+    }
+    function addBlock(kind, index = m.rules.length) {
+      const id = m.states[0][0];
+      if (kind === "state") {
+        let k = 1;
+        while (m.states.some(([n]) => n === "state" + k)) k++;
+        m.states.push(["state" + k, 0]);
+      } else {
+        if (kind === "move" && m.states.length < 2) addBlock("state");
+        const block = [kind, id, kind === "set" ? id : "1"];
+        if (kind === "event") block.push(1);
+        if (kind === "move") block.push(m.states[1][0]);
+        m.rules.splice(index, 0, block);
+      }
+      paint();
+    }
+    function redrawClock() {
+      const names = m.states.map((s) => s[0]);
+      $("clock").replaceChildren();
+      for (const [key, title, opts] of [
+        ["steps", "Steps", "number"],
+        ["unit", "Time unit", ["steps", "seconds", "minutes", "hours", "days", "months"]],
+        ["runs", "Runs", "number"],
+        ["seed", "Seed", "number"],
+        ["metric", "Track output", names],
+      ]) {
+        const label = element("label", title);
+        label.append(control(title, m[key], (v) => (m[key] = v), opts));
+        $("clock").append(label);
+      }
+    }
+    function paint() {
+      clearReports();
+      $("title").textContent = m.name;
+      redrawClock();
+      const ids = m.states.map((s) => s[0]);
+      $("stocks").replaceChildren();
+      m.states.forEach((s, i) => {
+        const row = element("div");
+        row.className = "stock";
+        const name = control("State name " + (i + 1), s[0], () => {});
+        name.onchange = () => {
+          const next = name.value.trim(),
+            old = s[0];
+          if (next === old) return;
+          try {
+            compile({ ...m, states: [...m.states, [next, 0]], rules: [], steps: 1, runs: 1 });
+          } catch {
+            name.value = old;
+            $("status").textContent = "Choose a unique, short identifier without spaces.";
+            return;
+          }
+          s[0] = next;
+          if (m.metric === old) m.metric = next;
+          for (const rule of m.rules) {
+            if (rule[1] === old) rule[1] = next;
+            if (rule[3] === old) rule[3] = next;
+            rule[2] = rule[2].replace(/[A-Za-z_][A-Za-z_0-9]*/g, (t) => (t === old ? next : t));
+          }
+          paint();
+        };
+        row.append(
+          name,
+          control("Initial " + s[0], s[1], (n) => (s[1] = n), "number"),
+          button("×", "Remove " + s[0], () => {
+            if (
+              m.states.length === 1 ||
+              m.rules.some(
+                (r) =>
+                  r[1] === s[0] ||
+                  r[3] === s[0] ||
+                  r[2].match(/[A-Za-z_][A-Za-z_0-9]*/g)?.includes(s[0]),
+              )
+            ) {
+              $("status").textContent = "Keep at least one state. Remove any dependent rules first.";
+              return;
+            }
+            m.states.splice(i, 1);
+            if (s[0] === m.metric) m.metric = m.states[0][0];
+            paint();
+          }),
+        );
+        $("stocks").append(row);
+      });
+      $("rules").replaceChildren();
+      m.rules.forEach((r, i) => {
+        const row = element("div");
+        row.className = "step";
+        row.dataset.index = i;
+        row.style.setProperty("--tone", types[r[0]][2]);
+        row.append(
+          element("b", types[r[0]][0]),
+          control("Target " + (i + 1), r[1], (v) => (r[1] = v), ids),
+        );
+        if (r[0] === "move")
+          row.append(
+            "→",
+            control("Destination " + (i + 1), r[3], (v) => (r[3] = v), ids),
+          );
+        if (r[0] === "event")
+          row.append(
+            "at",
+            control("Event step " + (i + 1), r[3], (v) => (r[3] = v), "number"),
+          );
+        row.append(control("Formula " + (i + 1), r[2], (v) => (r[2] = v)));
+        for (const d of [-1, 1]) {
+          const j = i + d;
+          const b = button(
+            d === 1 ? "↓" : "↑",
+            "Move block " + (i + 1) + (d === 1 ? " down" : " up"),
+            () => {
+              [m.rules[i], m.rules[j]] = [m.rules[j], m.rules[i]];
+              paint();
+            },
+          );
+          b.disabled = j < 0 || j >= m.rules.length;
+          row.append(b);
+        }
+        row.append(
+          button("×", "Remove block " + (i + 1), () => {
+            m.rules.splice(i, 1);
+            paint();
+          }),
+        );
+        $("rules").append(row);
+      });
+    }
+    for (const [kind, [text, glyph, color]] of Object.entries(types)) {
+      const b = button("", "Add " + text, () => addBlock(kind));
+      b.className = "entry";
+      b.draggable = true;
+      b.ondragstart = (e) => e.dataTransfer.setData("text/plain", kind);
+      const icon = element("i", glyph);
+      icon.className = "icon";
+      icon.style.background = color;
+      b.append(icon, text, element("b", "+"));
+      $("palette").append(b);
+    }
+    $("board").ondragover = (e) => {
+      e.preventDefault();
+      $("board").classList.add("over");
+    };
+    $("board").ondragleave = () => $("board").classList.remove("over");
+    $("board").ondrop = (e) => {
+      e.preventDefault();
+      $("board").classList.remove("over");
+      const kind = e.dataTransfer.getData("text/plain");
+      if (Object.hasOwn(types, kind)) addBlock(kind, e.target.closest(".step")?.dataset.index);
+    };
+    function download(obj, name) {
+      const a = element("a");
+      a.href = URL.createObjectURL(
+        new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" }),
+      );
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+    $("storeModel").onclick = () => {
+      try {
+        compile(m);
+        download(m, "SimStack-model.json");
+      } catch (e) {
+        $("status").textContent = e.message;
+      }
+    };
+    $("loadModel").onclick = () => $("loadFile").click();
+    $("loadFile").onchange = async (e) => {
+      const f = e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      try {
+        if (f.size > 500000) throw Error("Maximum file size is 500 KB.");
+        const raw = JSON.parse(await f.text());
+        const data = raw.config ?? raw;
+        if (
+          !Array.isArray(data.states) ||
+          !Array.isArray(data.rules) ||
+          ![...data.states, ...data.rules].every(Array.isArray)
+        )
+          throw Error("Choose a SimStack model file.");
+        compile(data);
+        const { version, name, steps, unit, runs, metric, seed, states, rules } = data;
+        m = {
+          version,
+          name,
+          steps,
+          unit,
+          runs,
+          metric,
+          seed,
+          states: states.map(([k, v]) => [k, v]),
+          rules: rules.map((r) => r.slice(0, ["move", "event"].includes(r[0]) ? 4 : 3)),
+        };
+        last = null;
+        paint();
+      } catch (err) {
+        $("status").textContent = "Import failed. " + err.message;
+      }
+    };
+    const pretty = (n) => n.toLocaleString("en-US", { maximumFractionDigits: 3 });
+    function runModel() {
+      clearReports();
+      try {
+        report = execute(m);
+      } catch (e) {
+        $("status").textContent = e.message;
+        return;
+      }
+      const { path, ends } = report;
+      const ymax = Math.max(...path.flatMap((p) => [p.high, p.mean]));
+      const ymin = Math.min(...path.flatMap((p) => [p.low, p.mean]));
+      const x = (i) => 8 + (584 * i) / m.steps;
+      const y = (value) => (ymax === ymin ? 78 : 144 - (132 * (value - ymin)) / (ymax - ymin));
+      const points = (key) => path.map((p, i) => [x(i), y(p[key])].join(","));
+      $("result").hidden = false;
+      $("metricChart").innerHTML =
+        '<div class="row spread"><b id="metricLabel"></b><small>Mean · P10–P90 band</small></div>' +
+        '<svg viewBox="0 0 600 155" aria-label="Output over time"><path stroke="#27343a" d="M8 12H592 M8 78H592 M8 144H592"/><polygon fill="#48ebb32d" points="' +
+        points("high").concat(points("low").reverse()).join(" ") +
+        '"/><polyline stroke="#4af2ad" stroke-width="3" fill="none" points="' +
+        points("mean").join(" ") +
+        '"/><circle id="dot" r="5" fill="white"/></svg>' +
+        '<input aria-label="Inspect timeline" id="trace" type="range" min="0" max="' +
+        m.steps +
+        '" value="' +
+        m.steps +
+        '"><div id="readout"></div>';
+      $("metricLabel").textContent = m.metric + " · " + m.runs + " runs";
+      $("trace").oninput = () => {
+        const i = +$("trace").value,
+          p = path[i];
+        $("dot").setAttribute("cx", x(i));
+        $("dot").setAttribute("cy", y(p.mean));
+        $("readout").replaceChildren(
+          ...[
+            i + " " + m.unit,
+            "Mean " + pretty(p.mean),
+            "P10 " + pretty(p.low),
+            "P90 " + pretty(p.high),
+          ].map((t) => element("span", t)),
+        );
+      };
+      $("trace").oninput();
+      $("ends").replaceChildren();
+      for (const [id, n] of Object.entries(ends)) {
+        const row = element("div");
+        row.className = "row spread";
+        row.append(element("span", id), element("b", pretty(n)));
+        $("ends").append(row);
+      }
+      $("delta").textContent =
+        last && ["name", "steps", "unit", "metric"].every((k) => last.config[k] === m[k])
+          ? "Change in final mean vs previous run: " + pretty(ends[m.metric] - last.ends[m.metric])
+          : "Drag the timeline to inspect each step. Edit a block and run again to compare.";
+      last = report;
+      $("result").scrollIntoView({ block: "nearest" });
+    }
+    const oldRun = $("run").onclick,
+      oldEdit = $("edit").onclick,
+      oldSettings = $("settings").onclick;
+    function mode(general) {
+      studioMode = general;
+      $("studio").hidden = !general;
+      for (const node of socialSections) node.hidden = general;
+      $("generalReport").hidden = !general;
+      $("socialReport").hidden = general;
+      $("run").onclick = general ? runModel : oldRun;
+      $("edit").onclick = general
+        ? () => {
+            dialog(
+              "Rename model",
+              '<label>Model name<input id="modelName" maxlength="64"></label><button id="rename">Save</button>',
+            );
+            $("modelName").value = m.name;
+            $("rename").onclick = () => {
+              m.name = $("modelName").value.trim() || m.name;
+              $("modal").close();
+              paint();
+            };
+          }
+        : oldEdit;
+      $("settings").onclick = general
+        ? () => {
+            dialog(
+              "Model settings",
+              "<p>Set run count and seed in the simulation clock. The same inputs and seed replay the same paths. Events fire before or after other rules according to block order.</p><p>Use AI analysis after a run with the optional local launcher. It sends the model and aggregate statistics only.</p>",
+            );
+          }
+        : oldSettings;
+      if (general) paint();
+      else preset(presets[0]);
+    }
+    $("templates").onclick = () => {
+      dialog("Choose a simulation", "<p>Save your current model before switching templates.</p>");
+      for (const template of models) {
+        const b = button(template.name, template.name, () => {
+          m = structuredClone(template);
+          last = null;
+          mode(true);
+          $("modal").close();
+        });
+        b.className = "entry";
+        $("body").append(b);
+      }
+      const b = button("Audience · social platforms", "Audience · social platforms", () => {
+        mode(false);
+        $("modal").close();
+      });
+      b.className = "entry";
+      $("body").append(b);
+      if (!studioMode)
+        $("body").append(
+          button("More audience templates", "More audience templates", () => {
+            $("modal").close();
+            setTimeout(audienceTemplates, 0);
+          }),
+        );
+    };
+    m = structuredClone(models[0]);
+    mode(true);
+  </script>
+</html>
