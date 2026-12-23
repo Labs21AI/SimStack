@@ -12,3 +12,7 @@ Hold the merge if any rights are unclear. This is a manual gate.
 
 For internal changes, add an MPL-2.0 SPDX identifier to source files, document
 model assumptions and run the README checks. Keep inputs synthetic.
+
+For local experiments see the [extension guide](docs/runtime.md). To share feedback,
+[open a model issue](https://github.com/Labs21AI/SimStack/issues/new?template=model-feedback.md)
+with synthetic values and the observed behavior.

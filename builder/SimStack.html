@@ -830,6 +830,63 @@
         padding: 6px;
       }
     }
+
+    .tip {
+      display: inline-flex;
+      vertical-align: middle;
+      border-radius: 50%;
+      width: 19px;
+      height: 19px;
+      padding: 0;
+      font: 600 12px sans-serif;
+      color: var(--mint);
+      background: #17332b;
+      border: 1px solid #356555;
+    }
+    .bubble {
+      position: fixed;
+      z-index: 10;
+      max-width: min(285px, 90vw);
+      background: #203038;
+      border: 1px solid #4a6869;
+      color: #f7ffff;
+      box-shadow: 0 10px 35px #0009;
+      padding: 12px;
+      border-radius: 10px;
+      pointer-events: none;
+      font-size: 13px;
+    }
+    #routing {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--line);
+      padding: 10px 18px;
+    }
+    #routing select {
+      font-size: 13px;
+    }
+    #routing #compare {
+      margin-left: auto;
+      color: var(--mint);
+    }
+    #explanation,
+    #comparison {
+      padding: 14px 18px;
+      background: #122128;
+      color: #ccdce6;
+      overflow-wrap: anywhere;
+      font-size: 13px;
+    }
+    #comparison {
+      background: #10362d;
+      color: #8cf6cd;
+    }
+    #explanation b {
+      display: block;
+      color: white;
+    }
   </style>
   <header>
     <div class="brand">
@@ -888,6 +945,13 @@
             <b>World map</b><small>Select a block to change its settings.</small
             ><button id="convert">View rules ↗</button>
           </div>
+          <div id="routing">
+            <b id="routingTitle">Routing</b
+            ><select id="policy" aria-label="Routing policy">
+              <option value="fixed">Fixed order</option>
+              <option value="adaptive">Adaptive agents</option></select
+            ><button id="compare">Compare both</button>
+          </div>
           <div id="map">
             <svg id="edges" aria-hidden="true"></svg>
             <div id="input" class="lane"></div>
@@ -904,6 +968,8 @@
               style="accent-color: var(--mint); flex: 1"
             /><small id="progress"></small>
           </div>
+          <div id="explanation" hidden></div>
+          <div id="comparison" hidden></div>
           <div id="links"></div>
         </section>
       </div>
@@ -1719,6 +1785,162 @@
       compile(result);
       return result;
     }
+    // Each tick has a read-only planning phase followed by a single settlement.
+    function runAgents({ initial, steps, agents, settle, onStep, capture = true }) {
+      if (!Number.isInteger(steps) || steps < 1 || steps > 100000) throw Error("Expected 1–100000 steps");
+      if (!Array.isArray(agents) || !agents.length || typeof settle !== "function")
+        throw Error("Provide agents and a settlement function");
+      const ids = new Set();
+      const roster = agents.map(({ id, decide, memory = null }) => {
+        if (typeof id !== "string" || !id.trim() || ids.has(id) || typeof decide !== "function")
+          throw Error("Each agent needs a unique ID and a decision function");
+        ids.add(id);
+        return { id, decide, memory: structuredClone(memory) };
+      });
+      let state = structuredClone(initial);
+      const frames = [];
+      for (let tick = 1; tick <= steps; tick++) {
+        const actions = roster.map((agent) => {
+          const plan = agent.decide({
+            tick,
+            id: agent.id,
+            state: structuredClone(state),
+            memory: structuredClone(agent.memory),
+          });
+          if (!plan || !Object.hasOwn(plan, "action") || typeof plan.then === "function")
+            throw Error("Expected a synchronous action from " + agent.id);
+          if (Object.hasOwn(plan, "memory")) agent.memory = structuredClone(plan.memory);
+          return { id: agent.id, action: structuredClone(plan.action) };
+        });
+        const next = settle({ tick, state: structuredClone(state), actions: structuredClone(actions) });
+        if (next === undefined || typeof next?.then === "function")
+          throw Error("Settlement must return the next state synchronously");
+        state = structuredClone(next);
+        const frame = { tick, state, actions };
+        if (onStep) onStep(structuredClone(frame));
+        if (capture) frames.push(frame);
+      }
+      return {
+        state: structuredClone(state),
+        memory: Object.fromEntries(roster.map((a) => [a.id, a.memory])),
+        frames,
+      };
+    }
+
+    // Policies can prioritize routes. Only settlement may change balances.
+    function runWorldModel(
+      world,
+      { policy = world.policy ?? "fixed", demand = world.demand ?? {}, rank, onStep } = {},
+    ) {
+      const config = worldModel(world);
+      if (!["fixed", "adaptive"].includes(policy)) throw Error("Unknown policy");
+      const { nodes, links, steps } = world;
+      const inputs = nodes.filter((n) => n.role === "input");
+      const outputs = nodes.filter((n) => n.role === "output");
+      const exits = links.filter((l) => outputs.some((n) => n.id === l.to));
+      const validRate = (x) => Number.isInteger(x) && x >= 0 && x <= 1000000;
+      if (!demand || typeof demand !== "object" || Array.isArray(demand))
+        throw Error("Expected a demand map");
+      for (const [id, row] of Object.entries(demand)) {
+        if (
+          !inputs.some((n) => n.id === id) ||
+          !Array.isArray(row) ||
+          row.length !== steps ||
+          !Array.from(row).every(validRate)
+        )
+          throw Error("Demand needs one nonnegative integer per step for " + id);
+      }
+      const capacity = (link, t) => (t >= link.stop && t < link.stop + link.length ? 0 : link.limit);
+      const initial = Object.fromEntries(config.states);
+      const agents = inputs.map((source) => ({
+        id: source.id,
+        memory: {},
+        decide({ id, tick, state, memory }) {
+          const routes = links
+            .filter((l) => l.from === id)
+            .map((l) => {
+              const queue = state[l.to];
+              const recent = memory[l.to] ?? queue;
+              const downstream = exits
+                .filter((e) => e.from === l.to)
+                .reduce((n, e) => n + capacity(e, tick), 0);
+              const limit = capacity(l, tick);
+              // Prefer capacity usable this tick, then routes with less historical congestion.
+              const usable = Math.min(limit, Math.max(0, downstream - queue));
+              return { to: l.to, queue, recent, downstream, limit, usable };
+            });
+          const updated = Object.fromEntries(routes.map((r) => [r.to, (r.recent + r.queue) / 2]));
+          if (rank) {
+            const scores = routes.map((r) => rank({ ...r, id, tick }));
+            if (!scores.every(Number.isFinite)) throw Error("A rank function must return finite scores");
+            routes.forEach((r, i) => (r.score = scores[i]));
+            routes.sort((a, b) => b.score - a.score);
+          } else if (policy === "adaptive") {
+            routes.sort((a, b) => b.usable - a.usable || a.recent - b.recent);
+          }
+          const arrivals = demand[id]?.[tick - 1] ?? source.rate;
+          return { memory: updated, action: { arrivals, routes } };
+        },
+      }));
+      const history = [initial],
+        decisions = [],
+        path = [];
+      const runtime = runAgents({
+        initial,
+        steps,
+        agents,
+        capture: false,
+        settle({ tick, state, actions }) {
+          const before = nodes.reduce((n, a) => n + state[a.id], 0);
+          const moves = [];
+          function transfer(from, to, limit) {
+            const amount = Math.min(state[from], limit);
+            state[from] -= amount;
+            state[to] += amount;
+            moves.push({ from, to, amount });
+          }
+          // All agents saw the same start-of-step snapshot. Competing sources
+          // settle in node order, without exceeding shared downstream headroom.
+          for (const { id, action } of actions) {
+            state[id] += action.arrivals;
+            for (const r of action.routes) {
+              const limit =
+                policy === "adaptive" ? Math.min(r.limit, Math.max(0, r.downstream - state[r.to])) : r.limit;
+              transfer(id, r.to, limit);
+            }
+          }
+          for (const link of exits) transfer(link.from, link.to, capacity(link, tick));
+          state.delivered = outputs.reduce((n, a) => n + state[a.id], 0);
+          const after = nodes.reduce((n, a) => n + state[a.id], 0);
+          if (after !== before + actions.reduce((n, a) => n + a.action.arrivals, 0))
+            throw Error("Resource balance mismatch");
+          decisions.push({ tick, actions, moves });
+          return state;
+        },
+        onStep(frame) {
+          history.push(structuredClone(frame.state));
+          onStep?.(frame);
+        },
+      });
+      for (const { delivered } of history) path.push({ mean: delivered, low: delivered, high: delivered });
+      // The static numeric equivalent is valid only for plain fixed-priority inputs.
+      const replay = { ...structuredClone(world), policy, demand: structuredClone(demand) };
+      return {
+        config: policy === "fixed" && !rank && !Object.keys(demand).length ? config : replay,
+        world: replay,
+        customRank: Boolean(rank),
+        path,
+        ends: runtime.state,
+        history,
+        decisions,
+        memory: runtime.memory,
+      };
+    }
+    function comparePolicies(world, { demand = world.demand } = {}) {
+      const fixed = runWorldModel(world, { policy: "fixed", demand });
+      const adaptive = runWorldModel(world, { policy: "adaptive", demand });
+      return { fixed, adaptive, delta: adaptive.ends.delivered - fixed.ends.delivered };
+    }
     // END EMBEDDED ENGINE
     function model(name, unit, steps, metric, states, rules, runs = 100) {
       return {
@@ -2038,7 +2260,7 @@
     function runModel() {
       clearReports();
       try {
-        report = execute(m, { capture: screen === "world" });
+        report = screen === "world" ? runWorldModel(world) : execute(m);
       } catch (e) {
         $("status").textContent = e.message;
         return;
@@ -2226,6 +2448,26 @@
         0,
       ),
     ];
+    examples.push({
+      version: "world-1",
+      name: "Warehouse outage",
+      item: "orders",
+      unit: "days",
+      steps: 8,
+      policy: "adaptive",
+      nodes: [
+        { id: "n0", label: "Store", role: "input", stock: 0, rate: 100 },
+        { id: "n1", label: "East", role: "hub", stock: 0, rate: 0 },
+        { id: "n2", label: "West", role: "hub", stock: 0, rate: 0 },
+        { id: "n3", label: "Customers", role: "output", stock: 0, rate: 0 },
+      ],
+      links: [
+        { from: "n0", to: "n1", limit: 80, stop: 0, length: 0 },
+        { from: "n0", to: "n2", limit: 70, stop: 0, length: 0 },
+        { from: "n1", to: "n3", limit: 80, stop: 3, length: 3 },
+        { from: "n2", to: "n3", limit: 70, stop: 0, length: 0 },
+      ],
+    });
     let socialTitle = presets[0][0];
     let world = structuredClone(examples[0]),
       screen = "world",
@@ -2236,11 +2478,15 @@
     const singular = () => world.unit.slice(0, -1);
     function resetWorldResults() {
       $("playhead").hidden = true;
+      $("explanation").hidden = true;
+      $("comparison").hidden = true;
+      $("policy").value = world.policy ?? "fixed";
+      $("convert").textContent = world.policy === "adaptive" ? "Fixed rules ↗" : "View rules ↗";
       clearReports();
       for (const card of document.querySelectorAll(".entity .amount"))
         card.textContent = card.dataset.initial;
       $("guideNote").textContent =
-        "Run once, then change a connection and run again. Connections use available stock in the order shown.";
+        "Use Compare both to test adaptive routing against fixed order. View decisions with the replay slider.";
     }
     function showScreen(target) {
       if (screen === "social") socialTitle = $("title").textContent;
@@ -2524,6 +2770,8 @@
     function scrubWorld() {
       const t = +$("scrub").value;
       const frame = report.history[t];
+      $("explanation").hidden = false;
+      decisionView(t);
       $("moment").textContent = t === 0 ? "Start" : singular() + " " + t;
       $("progress").textContent = fmt(frame.delivered) + " delivered";
       for (const n of world.nodes) {
@@ -2539,7 +2787,7 @@
         last = worldLast?.world.item === world.item ? worldLast : null;
         runModel();
         if (!report) return;
-        report.world = structuredClone(world);
+        $("comparison").hidden = true;
         worldLast = report;
         const count = Math.round(report.ends.delivered);
         const total = world.nodes.reduce((sum, n) => sum + n.stock + n.rate * world.steps, 0);
@@ -2642,15 +2890,32 @@
       e.target.value = "";
       if (!f) return;
       try {
-        if (f.size > 500000) throw Error("Maximum file size is 500 KB.");
+        if (f.size > 16000000) throw Error("Maximum report size is 16 MB.");
         const obj = JSON.parse(await f.text());
-        const { name, item, unit, steps, nodes, links, version } = obj.world ?? obj;
+        const {
+          name,
+          item,
+          unit,
+          steps,
+          nodes,
+          links,
+          version,
+          policy = "fixed",
+          demand = {},
+        } = obj.world ?? obj;
+        if (Object.keys(demand).length || obj.customRank) {
+          $("status").textContent =
+            "To replay a recorded demand trace or custom ranking, use the developer runtime.";
+          return;
+        }
+        if (!["fixed", "adaptive"].includes(policy)) throw Error("Invalid routing policy");
         const draft = {
           name,
           item,
           unit,
           steps,
           version,
+          policy,
           nodes: nodes.map(({ id, label, role, stock, rate }) => ({ id, label, role, stock, rate })),
           links: links.map(({ from, to, limit, stop, length }) => ({ from, to, limit, stop, length })),
         };
@@ -2670,7 +2935,7 @@
       const labels = world.nodes.map((n) => n.id + " = " + n.label).join(" · ");
       dialog(
         "Open an advanced copy",
-        "<p>The world stays intact. This replaces your Advanced draft. Changes in Advanced stay separate.</p>",
+        "<p>This copy uses fixed link order only. The world stays intact. This replaces your Advanced draft. Changes in Advanced stay separate.</p>",
       );
       $("body").append(
         element("p", labels),
@@ -2701,6 +2966,138 @@
         mode(true);
       }
     };
+    // Tooltips support pointer hover, keyboard focus, touch and Escape.
+    function addHelp(anchor, label, content) {
+      const help = button("?", "Help: " + label, () => {});
+      help.className = "tip";
+      help.removeAttribute("title");
+      const tip = element("span", content);
+      tip.role = "tooltip";
+      tip.id = "help-" + document.querySelectorAll(".tip").length;
+      tip.className = "bubble";
+      tip.hidden = true;
+      document.body.append(tip);
+      help.setAttribute("aria-describedby", tip.id);
+      const hide = () => {
+        tip.hidden = true;
+      };
+      function show() {
+        document.querySelectorAll(".bubble").forEach((n) => (n.hidden = true));
+        const rect = help.getBoundingClientRect();
+        tip.hidden = false;
+        tip.style.left =
+          Math.max(10, Math.min(innerWidth - tip.offsetWidth - 10, rect.left - 22)) + "px";
+        tip.style.top =
+          (rect.bottom + tip.offsetHeight + 10 < innerHeight
+            ? rect.bottom + 7
+            : Math.max(5, rect.top - tip.offsetHeight - 7)) + "px";
+      }
+      help.onmouseenter = show;
+      help.onfocus = show;
+      help.onclick = show;
+      help.onmouseleave = hide;
+      help.onblur = hide;
+      help.onkeydown = (e) => {
+        if (e.key === "Escape") hide();
+      };
+      window.addEventListener("scroll", hide, true);
+      document.addEventListener("pointerdown", (e) => {
+        if (e.target !== help) hide();
+      });
+      anchor.append(" ", help);
+    }
+    addHelp(
+      $("world").querySelector("aside h2"),
+      "World blocks",
+      "Sources generate units. Routes hold and forward them. Destinations count completed units. Connect both sides of each route.",
+    );
+    addHelp(
+      $("world").querySelector(".panel .bar b"),
+      "World map",
+      "Click a connection below the map to change throughput or pause it. A dashed link signals a scheduled pause.",
+    );
+    addHelp(
+      $("routingTitle"),
+      "Routing",
+      "Fixed follows link order. Adaptive checks downstream capacity and uses remembered queues to break ties. Earlier sources get priority. Neither policy guarantees the best result.",
+    );
+    addHelp(
+      $("studio").querySelector("h2"),
+      "Rules",
+      "Set replaces a value. Add changes it. Transfer moves available units. Event applies a change once. Blocks run from top to bottom.",
+    );
+    addHelp(
+      $("studio").querySelector(".bar b"),
+      "Clock",
+      "Steps are time intervals. Runs repeat the scenario with fresh random draws. A fixed seed reproduces the same paths.",
+    );
+    addHelp(
+      $("library").parentElement.querySelector("h2"),
+      "Platforms",
+      "Each person counts once. The first successful channel gets credit. The gear changes the channel’s relative reach.",
+    );
+    addHelp(
+      $("result").querySelector("h2"),
+      "Report",
+      "P10 and P90 mark the lower and upper ends of the middle 80% of simulated outcomes. The AI button is optional and sends a summary only after confirmation.",
+    );
+    function decisionView(t) {
+      const area = $("explanation");
+      area.replaceChildren();
+      if (!t) {
+        area.textContent = "Initial balances, before any arrivals.";
+        return;
+      }
+      const { actions, moves } = report.decisions[t - 1];
+      for (const { id, action } of actions) {
+        const title = element("b", labelFor(id) + " · " + fmt(action.arrivals) + " new " + world.item);
+        area.append(title);
+        const lines = action.routes.map((r) => {
+          const sent = moves.find((x) => x.from === id && x.to === r.to).amount;
+          const reason =
+            r.limit === 0
+              ? "incoming link closed"
+              : r.downstream === 0
+                ? "no open exit"
+                : r.usable === 0
+                  ? "queue fills exit capacity"
+                  : fmt(r.usable) + " usable slots";
+          return (
+            labelFor(r.to) +
+            ": " +
+            fmt(sent) +
+            " sent · " +
+            reason +
+            " · remembered queue " +
+            pretty(r.recent)
+          );
+        });
+        area.append(element("div", lines.join("  /  ") || "No outgoing links."));
+      }
+    }
+    $("policy").onchange = () => {
+      world.policy = $("policy").value;
+      showWorld();
+    };
+    $("compare").onclick = () => {
+      const pair = comparePolicies(world);
+      runWorld();
+      const card = $("comparison");
+      card.hidden = false;
+      const change = pair.delta > 0 ? "+" + fmt(pair.delta) : fmt(pair.delta);
+      card.textContent =
+        "Fixed: " +
+        fmt(pair.fixed.ends.delivered) +
+        "   ·   Adaptive: " +
+        fmt(pair.adaptive.ends.delivered) +
+        "   ·   Difference: " +
+        change +
+        " " +
+        world.item +
+        ". Same arrivals, capacities and pauses.";
+      card.scrollIntoView({ block: "nearest" });
+    };
+
     showWorld();
   </script>
 </html>

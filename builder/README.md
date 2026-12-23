@@ -4,6 +4,18 @@ Download [SimStack.html](SimStack.html) with **Download raw file** and open it l
 The standalone file includes the model editor and runtime. No account, installation,
 provider key or network connection is required for simulations.
 
+## Agent experiment
+
+Choose **Templates → Warehouse outage** and **Compare both**. Replay day 3.
+East has no open exit, so the adaptive dispatcher sends orders to West first.
+Switch to Fixed order and rerun to see orders build up at East. The comparison
+uses the same inputs for each method. A tie is expected when routing cannot change
+throughput. Hover, focus or tap a question mark for help. Escape closes the tip.
+
+The world export preserves the policy. Advanced copies use fixed ordering.
+Recorded demand arrays and custom ranking hooks are developer features. See the
+[runtime and CLI guide](../docs/runtime.md) for their replay requirements.
+
 ## First experiment · connected world
 
 Select **Run simulation**. Each day 120 orders arrive and two warehouses process them.
@@ -27,20 +39,19 @@ rise from 1,080 to 1,200. Drag the replay slider to inspect where orders waited.
 
 Each named entity has a starting balance. Sources add a fixed amount before every
 step. Links first move available units from sources to routes, then from routes
-to destinations. Within a stage, earlier links have priority. Each link can pause
+to destinations. Fixed mode uses link order. Adaptive mode ranks routes by available exit capacity and remembered queues. Each link can pause
 once for a number of steps including the start step. A route can accumulate a queue.
 Disconnected entities retain their stock. Units may cross two links in one step.
 Destinations start empty and accumulate deliveries. The final total is a derived
 metric and must not be counted again when checking conservation.
 
 The map supports 3–12 entities, up to 24 directed links, one resource type,
-integer amounts and a deterministic clock. These are illustrative flows. There is
-no travel time, automatic routing, feedback loop or autonomous decision-making.
+integer amounts and a deterministic clock. These are illustrative flows. The agents follow explicit rules. There is no travel time or learned policy.
 Changing the time unit relabels rates without converting them.
 
 Save a world or export its report. Import either in Connected world. For headless
-replay import `worldModel` and `execute` from `engine.mjs`, then call
-`execute(worldModel(data.world ?? data), { capture: true })`. Capture is available
+replay import `runWorldModel` from `engine.mjs`, then call
+`runWorldModel(data.world ?? data)`. Capture is available
 for single runs and returns numeric state snapshots from zero through the final step.
 
 ## Advanced example
@@ -105,7 +116,7 @@ Ends contains final means for every state. Comparing two runs with changed draw
 counts does not ensure paired samples. The Python paired comparison API is separate.
 
 Limits: 20 states, 40 rules, 150 characters per expression, 500 steps, 1,000 runs
-and two million state/rule updates. To edit the runtime, change engine.mjs, then
+and two million state/rule updates. To edit the runtime, change core/numeric.mjs, then
 run `python builder/embed.py` to refresh the offline file. CI checks parity.
 
 ## Scope and design references

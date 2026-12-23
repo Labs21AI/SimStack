@@ -13,6 +13,29 @@ import launch
 
 def offline(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    tip = page.get_by_role("button", name="Help: Routing", exact=True)
+    tip.focus()
+    assert page.locator(".bubble:visible").count() == 1
+    tip.press("Escape")
+    assert page.locator(".bubble:visible").count() == 0
+    page.click("#templates")
+    page.get_by_text("Warehouse outage", exact=True).click()
+    page.click("#compare")
+    assert "Difference: +240" in page.inner_text("#comparison")
+    page.locator("#scrub").fill("3")
+    assert "no open exit" in page.inner_text("#explanation")
+    assert page.evaluate("report.ends.delivered") == 800
+    with page.expect_download() as saved:
+        page.click("#export")
+    page.select_option("#policy", "fixed")
+    page.click("#run")
+    assert page.evaluate("report.ends.delivered") == 560
+    page.set_input_files("#worldFile", saved.value.path())
+    page.wait_for_function('document.querySelector("#policy").value === "adaptive"')
+    page.click("#run")
+    assert page.evaluate("report.ends.delivered") == 800
+    page.click("#templates")
+    page.get_by_text("Supply chain disruption", exact=True).click()
     page.click("#run")
     assert page.evaluate("report.ends.delivered") == 1080
     page.locator("#scrub").fill("4")
@@ -27,7 +50,7 @@ def offline(page):
     with page.expect_download() as saved_world:
         page.click("#saveWorld")
     page.evaluate("window.scrollTo(0,0)")
-    page.drag_and_drop("#pieces button:nth-child(2)", "#map")
+    page.drag_and_drop("#pieces [aria-label='Add Route']", "#map")
     page.fill("#field-label", "Backup")
     page.click("form button.primary")
     page.click("#wire")
@@ -151,7 +174,7 @@ def local(page):
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
-        page = browser.new_page()
+        page = browser.new_page(viewport={"width": 1440, "height": 1080})
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.set_default_timeout(5000)

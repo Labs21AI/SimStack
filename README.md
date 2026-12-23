@@ -2,11 +2,25 @@
 
 An open-source simulation framework for AI agents and humans to explore possible futures, evaluate decisions and optimize outcomes.
 
-Compare decisions under the same uncertain conditions. SimStack samples a state
-once per trial and scores every strategy against it. A lucky draw for one strategy
-is a lucky draw for its competitors too.
+Use the JavaScript runtime for agent decisions and connected worlds, the offline
+builder for interactive experiments, or the Python package for paired Monte Carlo
+comparisons. Each works independently without runtime dependencies.
 
-Development preview · Python 3.10+ · no runtime dependencies
+## Run an experiment from the terminal
+
+With Node.js 20+ in a checkout, run
+
+```sh
+node core/cli.mjs compare examples/dispatch.json --summary
+```
+
+The example compares two dispatch policies through a warehouse outage.
+The same 800 orders yield 560 deliveries with fixed routing and 800 with
+adaptive routing. A competing-source test shows where adaptive routing loses.
+
+[Runtime guide](docs/runtime.md) · [Agent API](core/index.mjs) ·
+[Two thermostats competing for heat](examples/thermostats.mjs) ·
+[Report a model issue](https://github.com/Labs21AI/SimStack/issues/new?template=model-feedback.md)
 
 ## Visual builder
 
@@ -16,7 +30,7 @@ Switch to Social reach to combine platforms or Advanced to build custom rules.
 Export your model for replay in the editor or the standalone JavaScript runtime.
 The optional Python launcher adds an AI report. Simulations work offline.
 
-## Run from the repository root
+## Python 3.10+ · run from the repository root
 
 ```sh
 python -m examples.campaign

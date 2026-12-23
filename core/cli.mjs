@@ -1,0 +1,50 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MPL-2.0
+import { readFileSync } from "node:fs";
+import { execute, runWorldModel, comparePolicies } from "./index.mjs";
+
+const help = `Usage: node core/cli.mjs run|compare|validate FILE [--demand FILE] [--summary]
+Use - for stdin. JSON goes to stdout. Compare requires a connected world.`;
+function read(path) {
+  const raw = readFileSync(path === "-" ? 0 : path, "utf8");
+  if (raw.length > 16000000) throw Error("Maximum input size is 16 million characters");
+  return JSON.parse(raw);
+}
+function main([command, file, ...args]) {
+  if (command === "--help") return console.log(help);
+  if (!file || !["run", "compare", "validate"].includes(command)) throw Error(help);
+  let summary = false,
+    demand;
+  while (args.length) {
+    const flag = args.shift();
+    if (flag === "--summary") summary = true;
+    else if (flag === "--demand" && args.length) demand = read(args.shift());
+    else throw Error(help);
+  }
+  const raw = read(file);
+  if (raw.customRank) throw Error("Replay custom rank functions through the JS API");
+  const data = raw.world ?? raw.config ?? raw;
+  let result;
+  if (data.version === "world-1") {
+    if (command === "compare") {
+      const pair = comparePolicies(data, { demand });
+      result = summary
+        ? { fixed: pair.fixed.ends.delivered, adaptive: pair.adaptive.ends.delivered, delta: pair.delta }
+        : pair;
+    } else {
+      const run = runWorldModel(data, { demand });
+      result = summary ? run.ends : run;
+    }
+  } else {
+    if (command === "compare" || demand !== undefined) throw Error("Expected a connected world");
+    const run = execute(data);
+    result = summary ? run.ends : run;
+  }
+  console.log(JSON.stringify(command === "validate" ? { valid: true } : result));
+}
+try {
+  main(process.argv.slice(2));
+} catch (e) {
+  console.error(e.message);
+  process.exitCode = 1;
+}
