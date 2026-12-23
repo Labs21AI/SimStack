@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MPL-2.0
 import { readFileSync } from "node:fs";
-import { execute, runWorldModel, comparePolicies, runPopulation } from "./index.mjs";
+import { execute, runWorldModel, comparePolicies, runPopulation, experiment } from "./index.mjs";
 
-const help = `Usage: node core/cli.mjs run|compare|validate FILE [--demand FILE] [--summary]
+const help = `Usage: node core/cli.mjs run|compare|validate|experiment FILE [--demand FILE] [--summary]
 Use - for stdin. JSON goes to stdout. Compare requires a connected world.`;
 function read(path) {
   const raw = readFileSync(path === "-" ? 0 : path, "utf8");
@@ -12,7 +12,7 @@ function read(path) {
 }
 function main([command, file, ...args]) {
   if (command === "--help") return console.log(help);
-  if (!file || !["run", "compare", "validate"].includes(command)) throw Error(help);
+  if (!file || !["run", "compare", "validate", "experiment"].includes(command)) throw Error(help);
   let summary = false,
     demand;
   while (args.length) {
@@ -22,6 +22,12 @@ function main([command, file, ...args]) {
     else throw Error(help);
   }
   const raw = read(file);
+  if (command === "experiment") {
+    if (demand !== undefined) throw Error("Demand traces apply only to worlds");
+    const result = experiment(raw.spec ?? raw);
+    console.log(JSON.stringify(summary ? result.check : result));
+    return;
+  }
   if (raw.customRank) throw Error("Replay custom rank functions through the JS API");
   const data = raw.world ?? raw.config ?? raw;
   let result;

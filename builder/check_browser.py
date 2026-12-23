@@ -13,6 +13,20 @@ import launch
 
 def offline(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    page.click("#experiment")
+    page.click("#sweep")
+    assert "24 combinations" in page.inner_text("#labOut")
+    with page.expect_download() as saved_experiment:
+        page.get_by_text("Export results", exact=True).click()
+    checked = json.loads(saved_experiment.value.path().read_text())
+    assert checked["check"]["selected"]["point"] == {"staff": 3, "price": 55}
+    page.get_by_text("Review model", exact=True).click()
+    page.get_by_text("Load selected into Advanced", exact=True).click()
+    page.click("#experiment")
+    assert page.input_value("#modelPick") == "current"
+    page.click("#sweep")
+    assert "3 combinations" in page.inner_text("#labOut")
+    page.click("#close")
     page.click("#describe")
     page.fill("#idea", "Budget for the next year")
     page.click("#promptCopy")

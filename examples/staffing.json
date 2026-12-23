@@ -1,0 +1,27 @@
+{
+  "model": {
+    "version": 1,
+    "name": "Service desk contribution",
+    "unit": "days",
+    "steps": 30,
+    "runs": 250,
+    "seed": 42,
+    "metric": "profit",
+    "states": [
+      ["staff", 3],
+      ["price", 45],
+      ["requests", 0],
+      ["profit", 0]
+    ],
+    "rules": [
+      ["set", "requests", "max(0, uniform(22, 46) - (price - 45) * 0.9)"],
+      ["add", "profit", "min(requests, staff * 10) * (price - 8) - staff * 175"]
+    ]
+  },
+  "axes": [
+    { "state": "staff", "values": [2, 3, 4, 5] },
+    { "state": "price", "values": [40, 45, 50, 55, 60, 65] }
+  ],
+  "direction": "max",
+  "goal": 17000
+}
