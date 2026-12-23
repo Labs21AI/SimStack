@@ -6,4 +6,11 @@ export { runPopulation, validatePopulation } from "./population.mjs";
 export { draftPrompt, parseDraft, draftModel } from "./draft.mjs";
 export { experiment } from "./experiments.mjs";
 export { runQueue } from "./queue.mjs";
-export { conversationPrompt, chatTurn, previewProposal } from "./conversation.mjs";
+export {
+  parseProposal,
+  comparePreviews,
+  conversationPrompt,
+  chatTurn,
+  previewProposal,
+} from "./conversation.mjs";
+export { validateSocial, runSocial } from "./social.mjs";

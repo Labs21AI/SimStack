@@ -156,7 +156,7 @@ Scenario text is descriptive and does not change these probabilities.
 
 ## Conversational builder
 
-[Build and revise numeric or queue models](../docs/conversations.md)
+[Build and revise all five model types](../docs/conversations.md)
 using **Build with AI**. Choose **Try queue example** to start offline.
 
 ## Optional OpenAI analysis

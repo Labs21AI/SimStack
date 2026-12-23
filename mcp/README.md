@@ -39,13 +39,13 @@ whether the extra server pays for itself requires more assumptions.
 
 | Tool | Input | Output |
 | --- | --- | --- |
-| simstack_example | name from queue, draft, commuters, dispatch, staffing | Next tool and editable arguments |
-| simstack_run | model | Summary for a queue, numeric model, population or connected world |
+| simstack_example | name from reach, queue, draft, commuters, dispatch, staffing | Next tool and editable arguments |
+| simstack_run | model | Summary for social reach, a queue, numeric model, population or connected world |
 | simstack_compare | model from dispatch or another connected world | Fixed deliveries, adaptive deliveries and difference |
 | simstack_experiment | spec from staffing or another numeric experiment | Five leading choices at most, sensitivity and paired check |
 
 Each call is independent. Pass the complete updated input on every call.
-The server reads five bundled examples at startup. Tools accept inline
+The server reads six bundled examples at startup. Tools accept inline
 JSON only and check a 64 KiB argument budget after parsing. Core simulation
 limits still apply. Run as a local subprocess with a trusted client.
 The server has no HTTP listener, file-writing tool or provider configuration.

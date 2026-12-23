@@ -7,6 +7,7 @@ import {
   comparePolicies,
   runPopulation,
   runQueue,
+  runSocial,
   experiment,
 } from "./index.mjs";
 
@@ -38,7 +39,11 @@ function main([command, file, ...args]) {
   if (raw.customRank) throw Error("Replay custom rank functions through the JS API");
   const data = raw.world ?? raw.config ?? raw;
   let result;
-  if (data.version === "queue-1") {
+  if (data.version === "social-1") {
+    if (command === "compare" || demand !== undefined) throw Error("Expected a connected world");
+    const run = runSocial(data);
+    result = summary ? run.ends : run;
+  } else if (data.version === "queue-1") {
     if (command === "compare" || demand !== undefined) throw Error("Expected a connected world");
     const run = runQueue(data);
     result = summary ? run.ends : run;
