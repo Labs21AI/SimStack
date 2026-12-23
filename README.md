@@ -88,3 +88,19 @@ pending contributor agreement review.
 ## People
 
 [Simulate populations](docs/populations.md) with individual preferences, peer relationships, memory and scarce capacity. Try `node core/cli.mjs run examples/commuters.json --summary`.
+
+## Describe a scenario
+
+In the editor, choose **Describe**. Try a sample without a key, copy a prompt into
+your preferred assistant and paste its JSON, or start `python3 builder/launch.py`
+for direct OpenAI drafting. Only Generate sends a description and the model format
+to OpenAI using a one-use key. Provider billing and data policies apply.
+The draft must pass the restricted formula parser and size limits. Inspect every
+assumption and rule before replacing your Advanced draft. Loading does not run it.
+The checks cannot validate whether the model is realistic.
+
+For other providers use `await draftModel(description, generate)` from
+`core/index.mjs`. Supply a trusted async callback that maps a prompt to JSON
+text in the [draft format](examples/draft.json). Keep credentials in your own
+backend. Review the returned assumptions and pass the model to `execute` when
+ready. Drafting currently targets only numeric v1 models.
