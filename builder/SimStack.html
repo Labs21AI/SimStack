@@ -1020,6 +1020,10 @@
     #eChart i{flex:1;background:#367460;border-radius:2px 2px 0 0}
     #eChart i.current{background:var(--mint)}
     #eChart i.future{background:#253039}
+    #district summary{cursor:pointer;color:var(--mint);margin:12px 0}
+    #eCredit p{color:#bce5ff;background:#11232f;padding:10px;border-radius:9px}
+    #eBooks{margin-top:12px}
+    #eJournal{max-height:275px;overflow:auto}
     #eStatus{color:#ffc887}
     @media(max-width:740px){#district .eMain{grid-template-columns:1fr}dialog:has(#district){padding:12px}#district .eBox{padding:12px}}
   </style>
@@ -2648,6 +2652,92 @@
         delta: second.value - first.value,
       };
     }
+    // Consolidate departments at their top-level owner. Each row is a debit/credit pair.
+    function economyLedger(config, owner) {
+      const books = {},
+        journal = [];
+      for (const n of config.entities)
+        books[n.id] = {
+          cash: 0,
+          receivable: 0,
+          loans: 0,
+          payable: 0,
+          debt: 0,
+          capital: 0,
+          income: 0,
+          expense: 0,
+        };
+      function post(day, entity, event, debit, credit, amount) {
+        if (!amount) return;
+        const b = books[entity];
+        if (
+          !Number.isSafeInteger(amount) ||
+          amount < 0 ||
+          !Object.hasOwn(b, debit) ||
+          !Object.hasOwn(b, credit)
+        )
+          throw Error("Invalid ledger posting.");
+        const sign = (k) => (["cash", "loans", "receivable", "expense"].includes(k) ? 1 : -1);
+        b[debit] += sign(debit) * amount;
+        b[credit] -= sign(credit) * amount;
+        journal.push({ day, entity, event, debit, credit, amount });
+      }
+      function open(list) {
+        for (const n of list)
+          if (n.children) open(n.children);
+          else post(0, owner(n.id), "Opening", "cash", "capital", n.cash);
+      }
+      open(config.entities);
+      function trade(day, f, accrued, paid) {
+        const buyer = owner(f.from),
+          seller = owner(f.to);
+        if (buyer === seller) return;
+        post(day, buyer, f.id, "expense", "payable", accrued);
+        post(day, seller, f.id, "receivable", "income", accrued);
+        post(day, buyer, f.id, "payable", "cash", paid);
+        post(day, seller, f.id, "cash", "receivable", paid);
+      }
+      function finance(day, draw, repaid) {
+        const lender = owner(config.credit.lender),
+          borrower = owner(config.credit.borrower);
+        post(day, lender, "Draw", "loans", "cash", draw);
+        post(day, borrower, "Draw", "cash", "debt", draw);
+        post(day, borrower, "Repayment", "debt", "cash", repaid);
+        post(day, lender, "Repayment", "cash", "loans", repaid);
+      }
+      function close(balances, flows, outstanding) {
+        const snapshot = {};
+        const expected = Object.fromEntries(
+          config.entities.map((n) => [n.id, { receivable: 0, payable: 0 }]),
+        );
+        for (const f of config.flows) {
+          const a = owner(f.from),
+            b = owner(f.to);
+          if (a === b) continue;
+          const amount = flows[f.id].late + flows[f.id].pending;
+          expected[a].payable += amount;
+          expected[b].receivable += amount;
+        }
+        for (const [id, b] of Object.entries(books)) {
+          const equity = b.capital + b.income - b.expense;
+          const assets = b.cash + b.receivable + b.loans;
+          const liabilities = b.payable + b.debt;
+          if (
+            Object.values(b).some((x) => x < 0 || !Number.isSafeInteger(x)) ||
+            assets !== liabilities + equity ||
+            b.cash !== balances[id] ||
+            b.receivable !== expected[id].receivable ||
+            b.payable !== expected[id].payable ||
+            b.debt !== (config.credit && id === owner(config.credit.borrower) ? outstanding : 0) ||
+            b.loans !== (config.credit && id === owner(config.credit.lender) ? outstanding : 0)
+          )
+            throw Error("Books failed to reconcile for " + id);
+          snapshot[id] = { ...b, equity, assets, liabilities };
+        }
+        return snapshot;
+      }
+      return { journal, trade, finance, close };
+    }
     // Groups aggregate leaves. They never own a second copy of the same cash.
     function economyGraph(config) {
       const nodes = new Map(),
@@ -2672,7 +2762,7 @@
           throw Error("Use unique lowercase IDs.");
         map.set(obj.id, obj);
       }
-      check(config, "name version days entities flows");
+      check(config, "name version days entities flows credit");
       if (
         config.version !== "economy-1" ||
         !amount(config.days, 365) ||
@@ -2711,10 +2801,31 @@
         } else if (!amount(f.daily) || !amount(f.delay === undefined ? 0 : f.delay, 365))
           throw Error("Invalid amount or delay.");
       }
-      return { nodes, edges };
+      function owner(id) {
+        while (nodes.get(id).parent !== null) id = nodes.get(id).parent;
+        return id;
+      }
+      if (config.credit !== undefined) {
+        const c = config.credit;
+        if (
+          !c ||
+          Object.keys(c).some((k) => !["lender", "borrower", "limit", "flow"].includes(k)) ||
+          !leaf(c.lender) ||
+          !leaf(c.borrower) ||
+          owner(c.borrower) === owner(c.lender) ||
+          edges.get(c.flow)?.from !== c.borrower ||
+          !amount(c.limit)
+        )
+          throw Error("Check credit limit, funding flow and distinct counterparties.");
+      }
+      return { nodes, edges, owner };
     }
     function runEconomy(config) {
-      const { nodes, edges } = economyGraph(config);
+      const { nodes, edges, owner } = economyGraph(config);
+      const ledger = economyLedger(config, owner),
+        credit = config.credit;
+      let outstanding = 0,
+        peak = 0;
       const cash = Object.fromEntries([...nodes.values()].map((n) => [n.id, n.cash ?? 0]));
       const opening = Object.values(cash).reduce((a, b) => a + b, 0);
       const total = {},
@@ -2722,13 +2833,28 @@
       for (const id of edges.keys()) total[id] = { paid: 0, late: 0, pending: 0 };
       for (let day = 1; day <= config.days; day++) {
         const transfers = {};
+        let draw = 0,
+          repaid = 0;
         for (const f of edges.values()) {
           const row = total[f.id];
           const accrued =
             f.source === undefined ? f.daily : Math.floor((transfers[f.source].paid * f.percent) / 100);
           const due = day > (f.delay ?? 0) ? accrued : 0;
           row.pending += accrued - due;
+          if (credit?.flow === f.id) {
+            draw = Math.min(
+              credit.limit - outstanding,
+              cash[credit.lender],
+              Math.max(0, row.late + due - cash[f.from]),
+            );
+            cash[credit.lender] -= draw;
+            cash[f.from] += draw;
+            outstanding += draw;
+            peak = Math.max(peak, outstanding);
+            ledger.finance(day, draw, 0);
+          }
           const paid = Math.min(cash[f.from], row.late + due);
+          ledger.trade(day, f, accrued, paid);
           cash[f.from] -= paid;
           cash[f.to] += paid;
           row.late += due - paid;
@@ -2742,17 +2868,32 @@
             cumulative: row.paid,
           };
         }
+        if (credit) {
+          repaid = Math.min(outstanding, cash[credit.borrower]);
+          cash[credit.borrower] -= repaid;
+          cash[credit.lender] += repaid;
+          outstanding -= repaid;
+          ledger.finance(day, 0, repaid);
+        }
         const balances = { ...cash };
         for (const n of [...nodes.values()].reverse())
           if (n.parent) balances[n.parent] += balances[n.id];
         if (config.entities.reduce((sum, n) => sum + balances[n.id], 0) !== opening)
           throw Error("Cash failed to reconcile.");
-        frames.push({ day, balances, transfers });
+        const books = ledger.close(balances, total, outstanding);
+        frames.push({ day, balances, transfers, books, credit: { draw, repaid, outstanding, peak } });
       }
       return {
         config: structuredClone(config),
         frames,
-        ends: { cash: opening, balances: frames.at(-1).balances, flows: total },
+        journal: ledger.journal,
+        ends: {
+          books: frames.at(-1).books,
+          credit: { outstanding, peak },
+          cash: opening,
+          balances: frames.at(-1).balances,
+          flows: total,
+        },
       };
     }
     // END EMBEDDED ENGINE
@@ -4918,20 +5059,22 @@
     };
 
     showWorld();
-    const districtExample = {"version": "economy-1", "name": "Harbour district", "days": 30, "entities": [{"id": "buyer", "name": "Anchor buyer", "cash": 30000}, {"id": "supplier", "name": "Harbour Works", "children": [{"id": "sales", "name": "Sales", "cash": 0}, {"id": "treasury", "name": "Treasury", "cash": 4000}, {"id": "payroll", "name": "Payroll", "cash": 0}]}, {"id": "workers", "name": "Employee households", "cash": 0}, {"id": "shop", "name": "Local retailers", "cash": 0}, {"id": "lender", "name": "Credit union", "cash": 10000}], "flows": [{"id": "invoice", "name": "Customer invoices", "from": "buyer", "to": "sales", "daily": 1000, "delay": 14}, {"id": "sweep", "name": "Sales receipts", "from": "sales", "to": "treasury", "source": "invoice", "percent": 100}, {"id": "fund", "name": "Payroll budget", "from": "treasury", "to": "payroll", "daily": 800}, {"id": "wages", "name": "Wages", "from": "payroll", "to": "workers", "daily": 800}, {"id": "spend", "name": "Retail spending", "from": "workers", "to": "shop", "source": "wages", "percent": 75}]};
+    const districtExample = {"version": "economy-1", "name": "Harbour district", "days": 30, "entities": [{"id": "buyer", "name": "Anchor buyer", "cash": 30000}, {"id": "supplier", "name": "Harbour Works", "children": [{"id": "sales", "name": "Sales", "cash": 0}, {"id": "treasury", "name": "Treasury", "cash": 4000}, {"id": "payroll", "name": "Payroll", "cash": 0}]}, {"id": "workers", "name": "Employee households", "cash": 0}, {"id": "shop", "name": "Local retailers", "cash": 0}, {"id": "lender", "name": "Credit union", "cash": 10000}], "flows": [{"id": "invoice", "name": "Customer invoices", "from": "buyer", "to": "sales", "daily": 1000, "delay": 14}, {"id": "sweep", "name": "Sales receipts", "from": "sales", "to": "treasury", "source": "invoice", "percent": 100}, {"id": "fund", "name": "Payroll budget", "from": "treasury", "to": "payroll", "daily": 800}, {"id": "wages", "name": "Wages", "from": "payroll", "to": "workers", "daily": 800}, {"id": "spend", "name": "Retail spending", "from": "workers", "to": "shop", "source": "wages", "percent": 75}], "credit": {"lender": "lender", "borrower": "treasury", "limit": 0, "flow": "fund"}};
     let districtModel = structuredClone(districtExample);
     $("economy").onclick = () => {
       dialog(
         "Economy explorer",
         `<section id="district">
      <div class="eBar"><small>SYNTHETIC · DAILY SETTLEMENT</small>
-     <button id="eReset">Reset example</button><button id="eLoad">Import JSON</button><input type="file" hidden id="eFile" accept=".json"><button id="eExport">Save model</button></div>
+     <button id="eReset">Reset example</button><button id="eLoad">Import JSON</button><input type="file" hidden id="eFile" accept=".json"><button id="eExport">Save model</button><button id="eBooksExport">Export ledger</button></div>
      <div id="eStatus" role="status"></div>
      <div class="eBar"><div id="ePath" class="eBar"></div><b id="eDay"></b></div>
      <input type="range" id="eSlider" min="1" aria-label="Simulation day">
      <div class="eMain"><div class="eBox">
      <h3 id="eScope"></h3><p id="eHelp"></p><div id="eNodes"></div>
      <small>PAYMENTS TODAY</small><div id="eFlows"></div>
+     <div id="eCredit"></div><div id="eBooks"></div>
+     <details><summary>Daily journal</summary><div id="eJournal"></div></details>
      </div><div class="eBox">
      <small>ECONOMY IMPACT</small>
      <label>Track cumulative payments<select id="eMetric"></select></label>
@@ -4988,6 +5131,9 @@
             else if (n.id === scope) field("Opening cash", n, "cash");
         }
         opening(editable.entities);
+        if (editable.credit && (within(editable.credit.borrower) || within(editable.credit.lender))) {
+          field("Credit limit · zero interest", editable.credit, "limit");
+        }
         for (const f of editable.flows.filter(relevant)) {
           if (f.source) {
             field(f.name + " (%)", f, "percent", 100);
@@ -5077,6 +5223,48 @@
           $("eFlows").append(row);
         }
         const key = $("eMetric").value;
+        const owner = scope ? graph.owner(scope) : null;
+        const books = $("eBooks"), journal = $("eJournal"), line = $("eCredit");
+        books.replaceChildren();
+        journal.replaceChildren();
+        line.replaceChildren();
+        const credit = districtModel.credit;
+        if (credit) {
+          const terms = frame.credit;
+          line.append(element("p",
+            node(graph.owner(credit.borrower)).name + " owes " + node(graph.owner(credit.lender)).name +
+            " " + money(terms.outstanding) + " · peak " + money(terms.peak) + " · drawn today " +
+            money(terms.draw) + " · repaid " + money(terms.repaid)));
+        }
+        function entry(box, name, detail, value) {
+          const row = element("div"), label = element("div");
+          row.className = "eLine";
+          label.append(element("b", name), element("small", detail));
+          row.append(label, element("div", value));
+          box.append(row);
+        }
+        if (owner) {
+          const account = frame.books[owner];
+          books.append(element("small", node(owner).name + " · Consolidated balance sheet"));
+          entry(books, "Assets", "Cash " + money(account.cash) + " · receivables " +
+            money(account.receivable) + " · loans issued " + money(account.loans), money(account.assets));
+          entry(books, "Liabilities", "Payables " + money(account.payable) + " · debt " +
+            money(account.debt), money(account.liabilities));
+          entry(books, "Equity", "Opening " + money(account.capital) + " · income " +
+            money(account.income) + " · expenses " + money(account.expense), money(account.equity));
+        } else {
+          books.append(element("small", "District · reconciled balances"));
+          for (const [id, account] of Object.entries(frame.books)) {
+            entry(books, node(id).name, "Assets " + money(account.assets) + " · liabilities " +
+              money(account.liabilities), money(account.equity) + " equity");
+          }
+        }
+        for (const row of run.journal) {
+          if (row.day !== frame.day || (owner && owner !== row.entity)) continue;
+          entry(journal, node(row.entity).name + " · " + (graph.edges.get(row.event)?.name ?? row.event),
+            "Debit " + row.debit + " · credit " + row.credit, money(row.amount));
+        }
+        if (!journal.childElementCount) journal.append(element("p", "No postings today."));
         const value = frame.transfers[key].cumulative,
           base = reference.frames[day() - 1].transfers[key].cumulative;
         $("eValue").textContent = money(value) + " through day " + day();
@@ -5110,6 +5298,7 @@
       $("eSlider").oninput = draw;
       $("eMetric").onchange = draw;
       $("eReset").onclick = () => start(structuredClone(districtExample));
+      $("eBooksExport").onclick = () => download(run, "SimStack-ledger.json");
       $("eExport").onclick = () => download(districtModel, "SimStack-economy.json");
       $("eLoad").onclick = () => $("eFile").click();
       const picker = $("eFile");
