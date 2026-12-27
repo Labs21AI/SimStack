@@ -6,6 +6,12 @@ Use the JavaScript runtime for agent decisions and connected worlds, the offline
 builder for interactive experiments, or the Python package for paired Monte Carlo
 comparisons. Each works independently without runtime dependencies.
 
+## Explore business cycles
+
+Open **Economy → Business cycles** in the [builder](builder/SimStack.html).
+Follow production and sales through a contraction, inspect individual firms
+and test credit limits or benefits. [See the 900-run study and model assumptions](docs/cycles.md).
+
 ## Zoom into a company
 
 Choose **Economy → Harbour Works** in the [builder](builder/SimStack.html).

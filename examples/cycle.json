@@ -1,0 +1,11 @@
+{
+  "version": "cycle-1",
+  "quarters": 64,
+  "seed": 1,
+  "lag": true,
+  "adjustment": 70,
+  "credit": 60,
+  "benefit": 50,
+  "tax": 15,
+  "spending": 85
+}
