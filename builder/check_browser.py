@@ -11,6 +11,33 @@ from playwright.sync_api import sync_playwright
 import launch
 
 
+def business_cycles(page):
+    page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    page.click("#economy")
+    page.click("#cyclesOpen")
+    assert "recovery confirmed Q19" in page.inner_text("#cStats")
+    assert "338 and 305" in page.inner_text("#cStats")
+    assert "209 produced" in page.inner_text("#cHeading")
+    page.get_by_label("Recovered Q19").click()
+    assert "387 produced" in page.inner_text("#cHeading")
+    page.select_option("#cFirm", "3")
+    page.get_by_text("High spending", exact=True).click()
+    assert "No qualifying" in page.inner_text("#cStats")
+    page.fill("#c_spending", "85")
+    page.click("#cForm button")
+    with page.expect_download() as saved:
+        page.click("#cSave")
+    record = json.loads(saved.value.path().read_text())
+    assert record["ends"]["episodes"][0]["low"] == 209
+    assert record["journal"] and record["config"]["spending"] == 85
+    page.set_viewport_size({"width": 375, "height": 812})
+    assert page.evaluate("modal.scrollWidth <= modal.clientWidth")
+    page.set_viewport_size({"width": 1440, "height": 1080})
+    page.click("#cBack")
+    assert page.is_visible("#eSlider")
+    page.click("#close")
+
+
 def economy(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
     page.click("#economy")
@@ -372,6 +399,7 @@ if __name__ == "__main__":
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.set_default_timeout(5000)
+        business_cycles(page)
         economy(page)
         chat_workspaces(page)
         offline(page)

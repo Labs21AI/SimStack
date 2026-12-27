@@ -1026,6 +1026,22 @@
     #eJournal{max-height:275px;overflow:auto}
     #eStatus{color:#ffc887}
     @media(max-width:740px){#district .eMain{grid-template-columns:1fr}dialog:has(#district){padding:12px}#district .eBox{padding:12px}}
+    dialog:has(#cycles){width:min(1060px,96vw);padding:18px}
+    #cycles{font-variant-numeric:tabular-nums}
+    #cycles .cRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:10px 0}
+    #cycles .cTag{letter-spacing:1.2px;color:var(--mint);font-size:11px;margin-right:auto}
+    #cycles .cGrid{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(235px,1fr);gap:14px}
+    #cycles .cBox{background:#0c1115;border:1px solid #27323b;border-radius:14px;padding:16px;min-width:0}
+    #cycles input,#cycles select{width:100%;font-size:14px}
+    #cycles input[type=checkbox]{width:auto}
+    #cycles input[type=range]{accent-color:var(--mint);padding:0}
+    #cycles label{display:block;color:var(--muted);font-size:12px;margin:9px 0}
+    #cycles svg{width:100%;display:block;fill:#97a5b3;font:12px sans-serif}
+    #cycles .cLine{display:flex;gap:6px;justify-content:space-between;border-top:1px solid var(--line);padding:6px 0;font-size:13px}
+    #cycles .cLine b{text-align:right}
+    #cycles summary{color:var(--mint);cursor:pointer}
+    #cycles button{font-size:13px;padding:7px 11px}
+    @media(max-width:740px){#cycles .cGrid{grid-template-columns:1fr}#cycles .cBox{padding:10px}}
   </style>
   <header>
     <div class="brand">
@@ -2666,6 +2682,7 @@
           capital: 0,
           income: 0,
           expense: 0,
+          distributions: 0,
         };
       function post(day, entity, event, debit, credit, amount) {
         if (!amount) return;
@@ -2677,7 +2694,8 @@
           !Object.hasOwn(b, credit)
         )
           throw Error("Invalid ledger posting.");
-        const sign = (k) => (["cash", "loans", "receivable", "expense"].includes(k) ? 1 : -1);
+        const sign = (k) =>
+          ["cash", "loans", "receivable", "expense", "distributions"].includes(k) ? 1 : -1;
         b[debit] += sign(debit) * amount;
         b[credit] -= sign(credit) * amount;
         journal.push({ day, entity, event, debit, credit, amount });
@@ -2697,19 +2715,32 @@
         post(day, buyer, f.id, "payable", "cash", paid);
         post(day, seller, f.id, "cash", "receivable", paid);
       }
-      function finance(day, draw, repaid) {
-        const lender = owner(config.credit.lender),
-          borrower = owner(config.credit.borrower);
+      function finance(day, draw, repaid, line = config.credit) {
+        const lender = owner(line.lender),
+          borrower = owner(line.borrower);
         post(day, lender, "Draw", "loans", "cash", draw);
         post(day, borrower, "Draw", "cash", "debt", draw);
         post(day, borrower, "Repayment", "debt", "cash", repaid);
         post(day, lender, "Repayment", "cash", "loans", repaid);
       }
-      function close(balances, flows, outstanding) {
+      function distribution(day, firm, holder, amount) {
+        post(day, firm, "Dividend", "distributions", "cash", amount);
+        post(day, holder, "Dividend", "cash", "income", amount);
+      }
+      function close(
+        balances,
+        flows,
+        outstanding,
+        lines = config.credit ? [{ ...config.credit, outstanding }] : [],
+      ) {
         const snapshot = {};
         const expected = Object.fromEntries(
-          config.entities.map((n) => [n.id, { receivable: 0, payable: 0 }]),
+          config.entities.map((n) => [n.id, { receivable: 0, payable: 0, debt: 0, loans: 0 }]),
         );
+        for (const line of lines) {
+          expected[owner(line.lender)].loans += line.outstanding;
+          expected[owner(line.borrower)].debt += line.outstanding;
+        }
         for (const f of config.flows) {
           const a = owner(f.from),
             b = owner(f.to);
@@ -2719,7 +2750,7 @@
           expected[b].receivable += amount;
         }
         for (const [id, b] of Object.entries(books)) {
-          const equity = b.capital + b.income - b.expense;
+          const equity = b.capital + b.income - b.expense - b.distributions;
           const assets = b.cash + b.receivable + b.loans;
           const liabilities = b.payable + b.debt;
           if (
@@ -2728,15 +2759,15 @@
             b.cash !== balances[id] ||
             b.receivable !== expected[id].receivable ||
             b.payable !== expected[id].payable ||
-            b.debt !== (config.credit && id === owner(config.credit.borrower) ? outstanding : 0) ||
-            b.loans !== (config.credit && id === owner(config.credit.lender) ? outstanding : 0)
+            b.debt !== expected[id].debt ||
+            b.loans !== expected[id].loans
           )
             throw Error("Books failed to reconcile for " + id);
           snapshot[id] = { ...b, equity, assets, liabilities };
         }
         return snapshot;
       }
-      return { journal, trade, finance, close };
+      return { journal, trade, finance, distribution, close };
     }
     // Groups aggregate leaves. They never own a second copy of the same cash.
     function economyGraph(config) {
@@ -2893,6 +2924,219 @@
           cash: opening,
           balances: frames.at(-1).balances,
           flows: total,
+        },
+      };
+    }
+    // Classification reads completed production records only. It cannot influence settlement.
+    function cycleEpisodes(frames) {
+      const events = [];
+      let active = null,
+        peak = null;
+      // Q5 is the first eligible peak. Keep the entire consecutive slide.
+      for (let i = 5; i < frames.length; i++) {
+        const prev = frames[i - 1],
+          now = frames[i];
+        if (!active) {
+          if (now.output >= prev.output) {
+            peak = null;
+            continue;
+          }
+          if (!peak) peak = prev;
+          if (now.quarter - peak.quarter < 2 || now.output * 100 > peak.output * 95) continue;
+          active = {
+            peak: peak.quarter,
+            level: peak.output,
+            confirmed: now.quarter,
+            trough: now.quarter,
+            low: now.output,
+            recovered: null,
+          };
+          events.push(active);
+        }
+        if (now.output < active.low) {
+          active.low = now.output;
+          active.trough = now.quarter;
+        }
+        if (prev.output >= active.level && now.output >= active.level) {
+          active.recovered = now.quarter;
+          active = null;
+          peak = null;
+        }
+      }
+      return events;
+    }
+    function runCycle(config) {
+      const pct = ["adjustment", "credit", "benefit", "tax", "spending"];
+      const valid = (x, max) => Number.isInteger(x) && x >= 0 && x <= max;
+      if (
+        config?.version !== "cycle-1" ||
+        typeof config.lag !== "boolean" ||
+        !valid(config.quarters, 200) ||
+        config.quarters < 8 ||
+        !valid(config.seed, 4294967295) ||
+        pct.some((k) => !valid(config[k], k === "credit" ? 200 : 100)) ||
+        Object.keys(config).some((k) => !["version", "seed", "quarters", "lag", ...pct].includes(k))
+      )
+        throw Error("Check cycle settings and whole percentages.");
+      let seed = config.seed;
+      function random() {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      }
+      // Discard early correlated draws for nearby seeds. Only initial stocks vary.
+      for (let i = 0; i < 8; i++) random();
+      const price = 100,
+        wage = 85,
+        workforce = 400;
+      const firms = Array.from({ length: 4 }, (_, i) => ({
+        id: "Mill " + (i + 1),
+        cash: 3400,
+        stock: 25 + Math.floor(random() * 31),
+        debt: 0,
+        forecast: 80,
+        plan: 80,
+      }));
+      let households = 40000,
+        bank = 40000,
+        government = 20000,
+        dividends = 0;
+      const sum = (key) => firms.reduce((a, f) => a + f[key], 0);
+      const initial = households + bank + government + sum("cash");
+      const frames = [];
+      const balances = () => ({
+        households,
+        government,
+        bank,
+        ...Object.fromEntries(firms.map((f) => [f.id, f.cash])),
+      });
+      const ledger = economyLedger(
+        { entities: Object.entries(balances()).map(([id, cash]) => ({ id, cash })), flows: [] },
+        (id) => id,
+      );
+      for (let quarter = 1; quarter <= config.quarters; quarter++) {
+        const pay = (from, to, id, amount) => ledger.trade(quarter, { from, to, id }, amount, amount);
+        const inventory = sum("stock");
+        // Plans take one quarter to implement. Credit limits follow expected receipts.
+        for (const f of firms) {
+          f.opening = f.stock;
+          f.expected = f.forecast;
+          f.request = f.plan;
+          f.plan = Math.max(
+            0,
+            Math.min(
+              100,
+              Math.round(f.forecast + (config.adjustment / 100) * (f.forecast / 2 - f.stock)),
+            ),
+          );
+          if (!config.lag) f.request = f.plan;
+          f.limit = Math.floor((f.forecast * price * config.credit) / 100);
+          f.draw = Math.min(
+            bank,
+            Math.max(0, f.limit - f.debt),
+            Math.max(0, f.request * wage - f.cash),
+          );
+          ledger.finance(quarter, f.draw, 0, { lender: "bank", borrower: f.id });
+          bank -= f.draw;
+          f.debt += f.draw;
+          f.cash += f.draw;
+          f.jobs = Math.min(f.request, Math.floor(f.cash / wage));
+          pay(f.id, "households", "Pay", f.jobs * wage);
+          f.cash -= f.jobs * wage;
+          f.stock += f.jobs;
+        }
+        const output = sum("jobs"),
+          payroll = output * wage;
+        const taxes = Math.floor((payroll * config.tax) / 100);
+        const benefits = Math.min(
+          government + taxes,
+          Math.floor(((workforce - output) * wage * config.benefit) / 100),
+        );
+        // Return excess fiscal savings to households; no deficit financing.
+        const rebate = Math.min(government + taxes - benefits, Math.max(0, government - 20000));
+        pay("households", "government", "Tax", taxes);
+        pay("government", "households", "Benefits", benefits);
+        pay("government", "households", "Rebate", rebate);
+        government += taxes - benefits - rebate;
+        const income = payroll - taxes + benefits + rebate + dividends;
+        const savings = households - dividends;
+        households += income - dividends;
+        const demand = Math.floor(((income * config.spending) / 100 + savings * 0.1) / price);
+        const sales = Math.min(demand, sum("stock"));
+        households -= sales * price;
+        dividends = 0;
+        // Equal orders, redistributing unfilled orders across stocked firms.
+        let left = sales;
+        for (const f of firms) f.sold = 0;
+        while (left) {
+          const open = firms.filter((f) => f.stock);
+          const portion = Math.ceil(left / open.length);
+          for (const f of open) {
+            const sold = Math.min(f.stock, portion, left);
+            f.stock -= sold;
+            f.sold += sold;
+            left -= sold;
+          }
+        }
+        for (const f of firms) {
+          pay("households", f.id, "Purchase", f.sold * price);
+          f.cash += f.sold * price;
+          f.repaid = Math.min(f.cash, f.debt);
+          ledger.finance(quarter, 0, f.repaid, { lender: "bank", borrower: f.id });
+          f.cash -= f.repaid;
+          bank += f.repaid;
+          f.debt -= f.repaid;
+          f.dividend = Math.max(0, f.cash - 3400);
+          ledger.distribution(quarter, f.id, "households", f.dividend);
+          dividends += f.dividend;
+          f.cash -= f.dividend;
+          f.forecast = 0.65 * f.forecast + 0.35 * f.sold;
+        }
+        households += dividends;
+        if (
+          households + bank + government + sum("cash") !== initial ||
+          bank + sum("debt") !== 40000 ||
+          inventory + output - sales !== sum("stock") ||
+          Math.min(households, bank, government, ...firms.flatMap((f) => [f.cash, f.stock, f.debt])) < 0
+        )
+          throw Error("Settlement failed to reconcile.");
+        const books = ledger.close(
+          balances(),
+          {},
+          0,
+          firms.map((f) => ({ lender: "bank", borrower: f.id, outstanding: f.debt })),
+        );
+        frames.push({
+          quarter,
+          books,
+          output,
+          sales,
+          demand,
+          inventory: sum("stock"),
+          unemployed: workforce - output,
+          constrained: sum("request") - output,
+          households,
+          bank,
+          government,
+          loans: sum("debt"),
+          draws: sum("draw"),
+          taxes,
+          benefits,
+          rebate,
+          payroll,
+          dividends,
+          firms: structuredClone(firms),
+        });
+      }
+      const episodes = cycleEpisodes(frames);
+      return {
+        config: structuredClone(config),
+        journal: ledger.journal,
+        frames,
+        ends: {
+          episodes,
+          output: frames.at(-1).output,
+          minimum: Math.min(...frames.slice(4).map((f) => f.output)),
+          maximum: Math.max(...frames.slice(4).map((f) => f.output)),
         },
       };
     }
@@ -5066,7 +5310,7 @@
         "Economy explorer",
         `<section id="district">
      <div class="eBar"><small>SYNTHETIC · DAILY SETTLEMENT</small>
-     <button id="eReset">Reset example</button><button id="eLoad">Import JSON</button><input type="file" hidden id="eFile" accept=".json"><button id="eExport">Save model</button><button id="eBooksExport">Export ledger</button></div>
+     <button class="primary" id="cyclesOpen">Business cycles</button><button id="eReset">Reset example</button><button id="eLoad">Import JSON</button><input type="file" hidden id="eFile" accept=".json"><button id="eExport">Save model</button><button id="eBooksExport">Export ledger</button></div>
      <div id="eStatus" role="status"></div>
      <div class="eBar"><div id="ePath" class="eBar"></div><b id="eDay"></b></div>
      <input type="range" id="eSlider" min="1" aria-label="Simulation day">
@@ -5297,6 +5541,7 @@
       }
       $("eSlider").oninput = draw;
       $("eMetric").onchange = draw;
+      $("cyclesOpen").onclick = openCycles;
       $("eReset").onclick = () => start(structuredClone(districtExample));
       $("eBooksExport").onclick = () => download(run, "SimStack-ledger.json");
       $("eExport").onclick = () => download(districtModel, "SimStack-economy.json");
@@ -5316,5 +5561,213 @@
       };
       start(districtModel);
     };
+    const cycleExample = {"version": "cycle-1", "quarters": 64, "seed": 1, "lag": true, "adjustment": 70, "credit": 60, "benefit": 50, "tax": 15, "spending": 85};
+    let cycleSettings = structuredClone(cycleExample);
+    function openCycles() {
+      dialog(
+        "Business cycles",
+        `<section id="cycles">
+     <div class="cRow"><b class="cTag">SYNTHETIC · 400 WORKERS · 4 FIRMS</b><button id="cBack">Company explorer</button><button id="cSave">Export run</button></div>
+     <p>Can a downturn end without an outside intervention? Only opening inventories vary by seed. No scheduled shocks or policy changes.</p>
+     <div class="cRow" id="cSamples"></div>
+     <div class="cGrid"><div class="cBox">
+     <div id="cStats"></div>
+     <div class="cRow"><b style="color:var(--mint)">━ Production</b><b style="color:#94b9ff">━ Sales</b><span>Units per quarter</span></div>
+     <div id="cPlot"></div>
+     <input id="cTime" type="range" aria-label="Inspect quarter" min="1">
+     <div class="cRow" id="cMarks"></div>
+     <h3 id="cHeading"></h3>
+     <div id="cActors"></div>
+     <label>Inspect company<select id="cFirm"></select></label>
+     <div id="cInside"></div>
+     </div><div class="cBox">
+     <b class="cTag">BEHAVIOR & POLICY</b>
+     <form id="cForm"><div id="cInputs"></div><label><input id="cLag" type="checkbox"> Hiring takes one quarter</label>
+     <button class="primary">Run economy</button></form>
+     <p id="cStatus" role="status"></p>
+     <details><summary>How to read this experiment</summary><p>After Q4, two or more consecutive production declines totaling at least 5% open a recession. Recovery requires two quarters back at or above the peak. The trough is the lowest point observed before recovery or the end of the run.</p><p>Each worker produces one unit. Wages are $85 and goods cost $100. Households spend part of income plus 10% of prior savings. Lending is capped against forecast sales. Benefits depend on available government cash. See the model guide for limits.</p></details>
+     </div></div></section>`,
+      );
+      let run;
+      const keys = {
+        adjustment: ["Inventory correction (%)", 100],
+        credit: ["Credit / forecast revenue (%)", 200],
+        benefit: ["Benefit / wage (%)", 100],
+        tax: ["Wage tax (%)", 100],
+        spending: ["Spend from income (%)", 100],
+        seed: ["Starting seed", 4294967295],
+        quarters: ["Quarters", 200],
+      };
+      for (const [key, [label, max]] of Object.entries(keys)) {
+        const wrap = element("label", label),
+          input = element("input");
+        Object.assign(input, {
+          id: "c_" + key,
+          type: "number",
+          min: key === "quarters" ? 8 : 0,
+          max,
+          step: 1,
+          required: true,
+        });
+        wrap.append(input);
+        $("cInputs").append(wrap);
+      }
+      for (let i = 0; i < 4; i++) $("cFirm").add(new Option("Mill " + (i + 1), i));
+      function paintQuarter() {
+        const t = +$("cTime").value,
+          f = run.frames[t - 1];
+        const points = (key) => run.frames.map((row, i) => x(i + 1) + "," + y(row[key])).join(" ");
+        const x = (q) => 34 + (546 * (q - 1)) / (run.frames.length - 1),
+          y = (v) => 179 - (160 * v) / 400;
+        let svg = '<svg viewBox="0 0 600 207" role="img" aria-label="Quarterly production and sales">';
+        for (const v of [0, 100, 200, 300, 400])
+          svg +=
+            '<path d="M34 ' +
+            y(v) +
+            'h546" stroke="#26343b"/><text x="1" y="' +
+            (y(v) + 4) +
+            '">' +
+            v +
+            "</text>";
+        for (const [key, color] of [
+          ["sales", "#94b9ff"],
+          ["output", "#4af2ad"],
+        ])
+          svg +=
+            '<polyline fill="none" stroke="' +
+            color +
+            '" stroke-width="2.3" points="' +
+            points(key) +
+            '"/>';
+        svg +=
+          '<path stroke="#ddd" stroke-dasharray="3 3" d="M' +
+          x(t) +
+          ' 10V182"/><circle cx="' +
+          x(t) +
+          '" cy="' +
+          y(f.output) +
+          '" r="4" fill="#fff"/>';
+        svg +=
+          '<text x="34" y="200">Q1</text><text text-anchor="end" x="580" y="200">Q' +
+          run.frames.length +
+          "</text></svg>";
+        $("cPlot").innerHTML = svg;
+        $("cHeading").textContent =
+          "Q" +
+          t +
+          " · " +
+          f.output +
+          " produced · " +
+          f.sales +
+          " sold · " +
+          f.inventory +
+          " left in stock";
+        const money = (n) => "$" + fmt(n);
+        function row(box, label, value) {
+          const line = element("div");
+          line.className = "cLine";
+          line.append(element("span", label), element("b", value));
+          box.append(line);
+        }
+        const actors = $("cActors");
+        actors.replaceChildren();
+        row(actors, "Households", f.unemployed + " unemployed · " + money(f.payroll) + " wages");
+        row(actors, "Bank", money(f.draws) + " advanced · " + f.constrained + " jobs unfunded");
+        row(actors, "Government", money(f.taxes) + " tax · " + money(f.benefits) + " benefits");
+        const firm = f.firms[+$("cFirm").value],
+          inside = $("cInside");
+        inside.replaceChildren();
+        row(
+          inside,
+          "Stock",
+          "Open " + firm.opening + " + " + firm.jobs + " made − " + firm.sold + " sold = " + firm.stock,
+        );
+        row(inside, "Staffing", firm.request + " requested · " + firm.jobs + " funded");
+        row(inside, "Credit", money(firm.limit) + " limit · " + money(firm.debt) + " owed");
+        row(inside, "Closing cash", money(firm.cash));
+      }
+      function show(config) {
+        run = runCycle(config);
+        cycleSettings = config;
+        for (const key of Object.keys(keys)) $("c_" + key).value = config[key];
+        $("cLag").checked = config.lag;
+        $("cStatus").textContent =
+          "Cash, loans and inventory reconciled through Q" + config.quarters + ".";
+        const stats = $("cStats"),
+          marks = $("cMarks");
+        stats.replaceChildren();
+        marks.replaceChildren();
+        const first = run.ends.episodes[0];
+        $("cTime").max = config.quarters;
+        function jump(q) {
+          $("cTime").value = q;
+          paintQuarter();
+        }
+        if (!first) stats.append(element("h3", "No qualifying contraction"));
+        else {
+          const pick = element("select");
+          pick.setAttribute("aria-label", "Recession episode");
+          run.ends.episodes.forEach((e, i) =>
+            pick.add(new Option("Episode " + (i + 1) + " · peak Q" + e.peak, i)),
+          );
+          const caption = element("h3");
+          const demandCheck = element("p");
+          stats.append(pick, caption, demandCheck);
+          pick.onchange = () => {
+            const e = run.ends.episodes[+pick.value];
+            caption.textContent =
+              "−" +
+              (100 * (1 - e.low / e.level)).toFixed(1) +
+              "% from peak · " +
+              (e.recovered
+                ? "recovery confirmed Q" + e.recovered
+                : "no full recovery by Q" + config.quarters);
+            const priorSales = run.frames[e.peak - 1].sales;
+            demandCheck.textContent = "Sales at the output peak were " + priorSales + " units.";
+            if (e.recovered) {
+              const a = run.frames[e.recovered - 2].sales;
+              const b = run.frames[e.recovered - 1].sales;
+              demandCheck.textContent += " Recovery quarters sold " + a + " and " + b +
+                (Math.min(a,b) >= priorSales ? ". Both matched or exceeded that level." : ". Sales lagged in at least one quarter.");
+            }
+            marks.replaceChildren();
+            for (const [label, q] of [
+              ["Peak", e.peak],
+              ["Confirmed", e.confirmed],
+              ["Low", e.trough],
+              ["Recovered", e.recovered],
+            ])
+              if (q) marks.append(button(label + " Q" + q, label + " Q" + q, () => jump(q)));
+            jump(e.trough);
+          };
+          pick.onchange();
+        }
+        if (!first) jump(config.quarters);
+      }
+      $("cTime").oninput = paintQuarter;
+      $("cFirm").onchange = paintQuarter;
+      $("cForm").oninput = () => {
+        $("cStatus").textContent = "Run to apply changes. Export uses the last completed run.";
+      };
+      $("cForm").onsubmit = (e) => {
+        e.preventDefault();
+        show({
+          version: "cycle-1",
+          lag: $("cLag").checked,
+          ...Object.fromEntries(Object.keys(keys).map((k) => [k, $("c_" + k).valueAsNumber])),
+        });
+      };
+      for (const [label, settings] of [
+        ["Reference", {}],
+        ["Tight credit", { credit: 25 }],
+        ["High spending", { spending: 95 }],
+        ["No benefits", { benefit: 0 }],
+      ]) {
+        $("cSamples").append(button(label, label, () => show({ ...cycleExample, ...settings })));
+      }
+      $("cBack").onclick = () => $("economy").click();
+      $("cSave").onclick = () => download(run, "SimStack-cycle.json");
+      show(cycleSettings);
+    }
   </script>
 </html>

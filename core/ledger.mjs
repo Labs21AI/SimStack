@@ -13,6 +13,7 @@ function economyLedger(config, owner) {
       capital: 0,
       income: 0,
       expense: 0,
+      distributions: 0,
     };
   function post(day, entity, event, debit, credit, amount) {
     if (!amount) return;
@@ -24,7 +25,8 @@ function economyLedger(config, owner) {
       !Object.hasOwn(b, credit)
     )
       throw Error("Invalid ledger posting.");
-    const sign = (k) => (["cash", "loans", "receivable", "expense"].includes(k) ? 1 : -1);
+    const sign = (k) =>
+      ["cash", "loans", "receivable", "expense", "distributions"].includes(k) ? 1 : -1;
     b[debit] += sign(debit) * amount;
     b[credit] -= sign(credit) * amount;
     journal.push({ day, entity, event, debit, credit, amount });
@@ -44,19 +46,32 @@ function economyLedger(config, owner) {
     post(day, buyer, f.id, "payable", "cash", paid);
     post(day, seller, f.id, "cash", "receivable", paid);
   }
-  function finance(day, draw, repaid) {
-    const lender = owner(config.credit.lender),
-      borrower = owner(config.credit.borrower);
+  function finance(day, draw, repaid, line = config.credit) {
+    const lender = owner(line.lender),
+      borrower = owner(line.borrower);
     post(day, lender, "Draw", "loans", "cash", draw);
     post(day, borrower, "Draw", "cash", "debt", draw);
     post(day, borrower, "Repayment", "debt", "cash", repaid);
     post(day, lender, "Repayment", "cash", "loans", repaid);
   }
-  function close(balances, flows, outstanding) {
+  function distribution(day, firm, holder, amount) {
+    post(day, firm, "Dividend", "distributions", "cash", amount);
+    post(day, holder, "Dividend", "cash", "income", amount);
+  }
+  function close(
+    balances,
+    flows,
+    outstanding,
+    lines = config.credit ? [{ ...config.credit, outstanding }] : [],
+  ) {
     const snapshot = {};
     const expected = Object.fromEntries(
-      config.entities.map((n) => [n.id, { receivable: 0, payable: 0 }]),
+      config.entities.map((n) => [n.id, { receivable: 0, payable: 0, debt: 0, loans: 0 }]),
     );
+    for (const line of lines) {
+      expected[owner(line.lender)].loans += line.outstanding;
+      expected[owner(line.borrower)].debt += line.outstanding;
+    }
     for (const f of config.flows) {
       const a = owner(f.from),
         b = owner(f.to);
@@ -66,7 +81,7 @@ function economyLedger(config, owner) {
       expected[b].receivable += amount;
     }
     for (const [id, b] of Object.entries(books)) {
-      const equity = b.capital + b.income - b.expense;
+      const equity = b.capital + b.income - b.expense - b.distributions;
       const assets = b.cash + b.receivable + b.loans;
       const liabilities = b.payable + b.debt;
       if (
@@ -75,14 +90,14 @@ function economyLedger(config, owner) {
         b.cash !== balances[id] ||
         b.receivable !== expected[id].receivable ||
         b.payable !== expected[id].payable ||
-        b.debt !== (config.credit && id === owner(config.credit.borrower) ? outstanding : 0) ||
-        b.loans !== (config.credit && id === owner(config.credit.lender) ? outstanding : 0)
+        b.debt !== expected[id].debt ||
+        b.loans !== expected[id].loans
       )
         throw Error("Books failed to reconcile for " + id);
       snapshot[id] = { ...b, equity, assets, liabilities };
     }
     return snapshot;
   }
-  return { journal, trade, finance, close };
+  return { journal, trade, finance, distribution, close };
 }
 export { economyLedger };
