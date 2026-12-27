@@ -11,6 +11,30 @@ from playwright.sync_api import sync_playwright
 import launch
 
 
+def economy(page):
+    page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    page.click("#economy")
+    assert "$3,000" in page.inner_text("#eValue")
+    page.get_by_label("Inspect Harbour Works").click()
+    page.get_by_label("Inspect Payroll").click()
+    assert "$7,200" in page.inner_text("#eFlows")
+    page.get_by_label("View Harbour Works").click()
+    page.get_by_label("Customer invoices · delay in days").fill("0")
+    page.click("#eRun")
+    page.get_by_label("Zoom out to economy").click()
+    assert "$8,400" in page.inner_text("#eValue")
+    with page.expect_download() as saved:
+        page.click("#eExport")
+    assert json.loads(saved.value.path().read_text())["flows"][0]["delay"] == 0
+    page.click("#eReset")
+    page.set_input_files("#eFile", str(saved.value.path()))
+    page.wait_for_selector('#eValue:has-text("8,400")')
+    page.set_viewport_size({"width": 375, "height": 812})
+    assert page.evaluate("modal.scrollWidth <= modal.clientWidth")
+    page.set_viewport_size({"width": 1440, "height": 1080})
+    page.click("#close")
+
+
 def chat_workspaces(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
     page.click("#chat")
@@ -335,6 +359,7 @@ if __name__ == "__main__":
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.set_default_timeout(5000)
+        economy(page)
         chat_workspaces(page)
         offline(page)
         local(page)

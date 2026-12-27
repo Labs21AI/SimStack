@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Refresh or verify the offline engine copy without an npm build."""
 import sys
+import json
 from pathlib import Path
 from textwrap import indent
 
@@ -9,12 +10,17 @@ html = page.read_text(encoding="utf8")
 start = html.index("    // BEGIN EMBEDDED ENGINE\n") + len("    // BEGIN EMBEDDED ENGINE\n")
 end = html.index("    // END EMBEDDED ENGINE\n")
 parts = []
-for module in ("numeric", "agents", "world", "population", "draft", "experiments", "queue", "social", "conversation"):
+for module in ("numeric", "agents", "world", "population", "draft", "experiments", "queue", "social", "conversation", "economy"):
     code = (page.parent.parent / "core" / f"{module}.mjs").read_text(encoding="utf8")
     # Modules use single-line imports and named export lists only.
     parts.extend(line for line in code.splitlines(keepends=True)
                  if not line.startswith(("import ", "export {", "// SPDX-")))
 updated = html[:start] + indent("".join(parts), "    ") + html[end:]
+prefix = "    const districtExample = "
+i = updated.index(prefix) + len(prefix)
+j = updated.index(";\n", i)
+fixture = (page.parent.parent / "examples/economy.json").read_text(encoding="utf8")
+updated = updated[:i] + json.dumps(json.loads(fixture)).replace("<", "\\u003c") + updated[j:]
 if "--check" in sys.argv:
     if html != updated:
         raise SystemExit("Run python builder/embed.py to refresh the embedded engine")

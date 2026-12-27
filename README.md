@@ -6,6 +6,12 @@ Use the JavaScript runtime for agent decisions and connected worlds, the offline
 builder for interactive experiments, or the Python package for paired Monte Carlo
 comparisons. Each works independently without runtime dependencies.
 
+## Zoom into a company
+
+Choose **Economy → Harbour Works** in the [builder](builder/SimStack.html).
+Change invoice terms, inspect payroll and zoom out to track retail spending.
+[Explore the nested model and replay it from the CLI](docs/economy.md).
+
 ## Build with AI
 
 Run `python3 builder/launch.py`, choose **Build with AI** and enter your
