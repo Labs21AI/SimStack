@@ -84,5 +84,11 @@
       "source": "wages",
       "percent": 75
     }
-  ]
+  ],
+  "credit": {
+    "lender": "lender",
+    "borrower": "treasury",
+    "limit": 0,
+    "flow": "fund"
+  }
 }
