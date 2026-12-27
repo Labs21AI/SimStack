@@ -14,3 +14,4 @@ export {
   previewProposal,
 } from "./conversation.mjs";
 export { validateSocial, runSocial } from "./social.mjs";
+export { economyGraph, runEconomy } from "./economy.mjs";

@@ -997,6 +997,31 @@
     #assistant .comparisonNote p {margin:6px 0;color:#abc6bc}
     #assistant .comparisonNote pre {margin-bottom:0}
     #assistant .labrow button {white-space:normal}
+    dialog:has(#district){width:min(1060px,96vw);padding:18px}
+    #district{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    #district .eBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
+    #district .eBar>:first-child{margin-right:auto}
+    #district .eBox{background:#0c1115;border:1px solid #27323b;border-radius:14px;padding:16px;min-width:0}
+    #district .eMain{display:grid;grid-template-columns:minmax(0,2fr) minmax(244px,1fr);gap:14px}
+    #eNodes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:9px;margin-bottom:18px}
+    #eNodes button{align-items:flex-start;flex-direction:column;text-align:left;padding:12px;gap:4px;border-radius:12px}
+    #eNodes button.group{background:#103429;border-color:#2e765c;color:var(--mint)}
+    #district small,#district label{color:#a2b2c1;font-size:12px}
+    #district label{display:block;margin:10px 0}
+    #district input,#district select{width:100%;margin-top:4px;font-size:14px}
+    #district input[type=range]{accent-color:var(--mint);padding:0}
+    #district .eBox>small,#district>.eBar>small{letter-spacing:1.3px;color:var(--mint);font-weight:650}
+    #district .eLine{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;border-top:1px solid var(--line);padding:10px 0}
+    #district .eLine small{display:block}
+    #district .eLine>div:last-child{text-align:right}
+    #district h3{margin:6px 0;font-size:19px}
+    #district button{font-size:13px}
+    #eChart{display:flex;gap:1px;height:60px;margin:12px 0 6px;align-items:end;overflow:hidden}
+    #eChart i{flex:1;background:#367460;border-radius:2px 2px 0 0}
+    #eChart i.current{background:var(--mint)}
+    #eChart i.future{background:#253039}
+    #eStatus{color:#ffc887}
+    @media(max-width:740px){#district .eMain{grid-template-columns:1fr}dialog:has(#district){padding:12px}#district .eBox{padding:12px}}
   </style>
   <header>
     <div class="brand">
@@ -1026,6 +1051,7 @@
       ><button id="audience">◎ &nbsp; Social reach</button><button id="popButton">People</button
       ><button id="expert">ƒ &nbsp; Advanced</button> <button id="describe">✦ Describe</button>
       <button id="experiment">Experiments</button>
+      <button id="economy">Economy</button>
       <button id="chat">✦ Build with AI</button>
     </div>
     <section id="population" hidden>
@@ -2620,6 +2646,113 @@
         before: first.value,
         after: second.value,
         delta: second.value - first.value,
+      };
+    }
+    // Groups aggregate leaves. They never own a second copy of the same cash.
+    function economyGraph(config) {
+      const nodes = new Map(),
+        edges = new Map();
+      const amount = (n, max = 1e9) => Number.isInteger(n) && n >= 0 && n <= max;
+      function check(obj, keys, map) {
+        if (
+          !obj ||
+          typeof obj.name !== "string" ||
+          !obj.name.trim() ||
+          obj.name.length > 48 ||
+          Object.keys(obj).some((k) => !keys.split(" ").includes(k))
+        )
+          throw Error("Check names and model fields.");
+        if (!map) return;
+        if (
+          typeof obj.id !== "string" ||
+          !/^[a-z][a-z0-9_]{0,31}$/.test(obj.id) ||
+          Object.hasOwn(Object.prototype, obj.id) ||
+          map.has(obj.id)
+        )
+          throw Error("Use unique lowercase IDs.");
+        map.set(obj.id, obj);
+      }
+      check(config, "name version days entities flows");
+      if (
+        config.version !== "economy-1" ||
+        !amount(config.days, 365) ||
+        !config.days ||
+        !Array.isArray(config.flows) ||
+        !config.flows.length ||
+        config.flows.length > 100
+      )
+        throw Error("Use economy-1 with 1–365 days and 1–100 flows.");
+      function walk(list, parent, depth) {
+        if (!Array.isArray(list) || !list.length || depth > 6)
+          throw Error("Use nonempty groups up to six levels deep.");
+        for (const n of list) {
+          check(n, n?.children !== undefined ? "name id children" : "name id cash", nodes);
+          if (nodes.size > 100) throw Error("At most 100 entities.");
+          nodes.set(n.id, { ...n, parent });
+          if (n.children !== undefined) walk(n.children, n.id, depth + 1);
+          else if (!amount(n.cash))
+            throw Error("Use nonnegative whole opening cash up to one billion.");
+        }
+      }
+      walk(config.entities, null, 1);
+      const leaf = (id) => nodes.has(id) && !nodes.get(id).children;
+      for (const f of config.flows) {
+        const source = edges.get(f?.source);
+        check(
+          f,
+          f?.source !== undefined ? "id name from to source percent" : "id name from to daily delay",
+          edges,
+        );
+        if (!leaf(f.from) || !leaf(f.to) || f.from === f.to)
+          throw Error("Connect two distinct leaves.");
+        if (f.source !== undefined) {
+          if (!source || source.to !== f.from || !amount(f.percent, 100))
+            throw Error("Use 0–100% of an earlier incoming payment.");
+        } else if (!amount(f.daily) || !amount(f.delay === undefined ? 0 : f.delay, 365))
+          throw Error("Invalid amount or delay.");
+      }
+      return { nodes, edges };
+    }
+    function runEconomy(config) {
+      const { nodes, edges } = economyGraph(config);
+      const cash = Object.fromEntries([...nodes.values()].map((n) => [n.id, n.cash ?? 0]));
+      const opening = Object.values(cash).reduce((a, b) => a + b, 0);
+      const total = {},
+        frames = [];
+      for (const id of edges.keys()) total[id] = { paid: 0, late: 0, pending: 0 };
+      for (let day = 1; day <= config.days; day++) {
+        const transfers = {};
+        for (const f of edges.values()) {
+          const row = total[f.id];
+          const accrued =
+            f.source === undefined ? f.daily : Math.floor((transfers[f.source].paid * f.percent) / 100);
+          const due = day > (f.delay ?? 0) ? accrued : 0;
+          row.pending += accrued - due;
+          const paid = Math.min(cash[f.from], row.late + due);
+          cash[f.from] -= paid;
+          cash[f.to] += paid;
+          row.late += due - paid;
+          row.paid += paid;
+          transfers[f.id] = {
+            accrued,
+            due,
+            paid,
+            late: row.late,
+            pending: row.pending,
+            cumulative: row.paid,
+          };
+        }
+        const balances = { ...cash };
+        for (const n of [...nodes.values()].reverse())
+          if (n.parent) balances[n.parent] += balances[n.id];
+        if (config.entities.reduce((sum, n) => sum + balances[n.id], 0) !== opening)
+          throw Error("Cash failed to reconcile.");
+        frames.push({ day, balances, transfers });
+      }
+      return {
+        config: structuredClone(config),
+        frames,
+        ends: { cash: opening, balances: frames.at(-1).balances, flows: total },
       };
     }
     // END EMBEDDED ENGINE
@@ -4785,5 +4918,214 @@
     };
 
     showWorld();
+    const districtExample = {"version": "economy-1", "name": "Harbour district", "days": 30, "entities": [{"id": "buyer", "name": "Anchor buyer", "cash": 30000}, {"id": "supplier", "name": "Harbour Works", "children": [{"id": "sales", "name": "Sales", "cash": 0}, {"id": "treasury", "name": "Treasury", "cash": 4000}, {"id": "payroll", "name": "Payroll", "cash": 0}]}, {"id": "workers", "name": "Employee households", "cash": 0}, {"id": "shop", "name": "Local retailers", "cash": 0}, {"id": "lender", "name": "Credit union", "cash": 10000}], "flows": [{"id": "invoice", "name": "Customer invoices", "from": "buyer", "to": "sales", "daily": 1000, "delay": 14}, {"id": "sweep", "name": "Sales receipts", "from": "sales", "to": "treasury", "source": "invoice", "percent": 100}, {"id": "fund", "name": "Payroll budget", "from": "treasury", "to": "payroll", "daily": 800}, {"id": "wages", "name": "Wages", "from": "payroll", "to": "workers", "daily": 800}, {"id": "spend", "name": "Retail spending", "from": "workers", "to": "shop", "source": "wages", "percent": 75}]};
+    let districtModel = structuredClone(districtExample);
+    $("economy").onclick = () => {
+      dialog(
+        "Economy explorer",
+        `<section id="district">
+     <div class="eBar"><small>SYNTHETIC · DAILY SETTLEMENT</small>
+     <button id="eReset">Reset example</button><button id="eLoad">Import JSON</button><input type="file" hidden id="eFile" accept=".json"><button id="eExport">Save model</button></div>
+     <div id="eStatus" role="status"></div>
+     <div class="eBar"><div id="ePath" class="eBar"></div><b id="eDay"></b></div>
+     <input type="range" id="eSlider" min="1" aria-label="Simulation day">
+     <div class="eMain"><div class="eBox">
+     <h3 id="eScope"></h3><p id="eHelp"></p><div id="eNodes"></div>
+     <small>PAYMENTS TODAY</small><div id="eFlows"></div>
+     </div><div class="eBox">
+     <small>ECONOMY IMPACT</small>
+     <label>Track cumulative payments<select id="eMetric"></select></label>
+     <h3 id="eValue"></h3><div id="eChart" aria-hidden="true"></div>
+     <p id="eDiff"></p>
+     <small>EDIT ASSUMPTIONS</small>
+     <div id="eControls"></div><button class="primary" id="eRun">Recalculate</button>
+     <p>Edits apply from day one. Compare with the model as opened. Saving exports calculated inputs.</p>
+     </div></div></section>`,
+      );
+      const money = (n) => "$" + fmt(n);
+      let scope, graph, run, reference;
+      const day = () => Number($("eSlider").value);
+      const node = (id) => graph.nodes.get(id);
+      function within(id) {
+        while (id !== null) {
+          if (id === scope) return true;
+          id = node(id).parent;
+        }
+        return scope === null;
+      }
+      const relevant = (f) => within(f.from) || within(f.to);
+      function enter(id) {
+        scope = id;
+        $("eStatus").textContent = "";
+        controls();
+        draw();
+      }
+      function controls() {
+        const inputs = [];
+        $("eControls").replaceChildren();
+        function field(label, object, key, max = 1e9) {
+          const wrap = element("label", label),
+            input = element("input");
+          Object.assign(input, {
+            type: "number",
+            min: 0,
+            max,
+            step: 1,
+            required: true,
+            value: object[key] ?? 0,
+          });
+          input.oninput = () => {
+            $("eStatus").textContent = "Recalculate before navigating to keep your edits.";
+          };
+          inputs.push({ input, object, key });
+          wrap.append(input);
+          $("eControls").append(wrap);
+        }
+        const editable = structuredClone(districtModel);
+        function opening(list) {
+          for (const n of list)
+            if (n.children) opening(n.children);
+            else if (n.id === scope) field("Opening cash", n, "cash");
+        }
+        opening(editable.entities);
+        for (const f of editable.flows.filter(relevant)) {
+          if (f.source) {
+            field(f.name + " (%)", f, "percent", 100);
+          } else {
+            field(f.name + " per day", f, "daily");
+            if ("delay" in f) field(f.name + " · delay in days", f, "delay", 365);
+          }
+        }
+        $("eRun").onclick = () => {
+          for (const { input, object, key } of inputs) {
+            if (!input.reportValidity()) return;
+            object[key] = input.valueAsNumber;
+          }
+          try {
+            const next = runEconomy(editable);
+            districtModel = editable;
+            run = next;
+            graph = economyGraph(editable);
+            controls();
+            draw();
+            $("eStatus").textContent = "Recalculated all " + editable.days + " days.";
+          } catch (e) {
+            $("eStatus").textContent = e.message;
+          }
+        };
+      }
+      function draw() {
+        const frame = run.frames[day() - 1],
+          current = node(scope);
+        $("eDay").textContent = "Day " + day() + " / " + districtModel.days;
+        const trail = [];
+        for (let n = current; n; n = node(n.parent)) trail.unshift(n);
+        $("ePath").replaceChildren(
+          button(districtModel.name, "Zoom out to economy", () => enter(null)),
+        );
+        for (const n of trail)
+          $("ePath").append(
+            element("small", "/"),
+            button(n.name, "View " + n.name, () => enter(n.id)),
+          );
+        $("eScope").textContent =
+          (current?.name ?? districtModel.name) +
+          " · " +
+          money(scope ? frame.balances[scope] : run.ends.cash) +
+          " cash";
+        $("eHelp").textContent = scope
+          ? "Includes internal transfers. Follow the path above to zoom out."
+          : "Select a business to see its departments. Internal transfers are hidden here.";
+        $("eNodes").replaceChildren();
+        for (const n of graph.nodes.values())
+          if (n.parent === scope) {
+            const card = button("", "Inspect " + n.name, () => enter(n.id));
+            if (n.children) card.className = "group";
+            card.append(
+              element("small", n.children ? n.children.length + " units ↗" : "Cash ↗"),
+              element("b", n.name),
+              element("span", money(frame.balances[n.id])),
+            );
+            $("eNodes").append(card);
+          }
+        $("eFlows").replaceChildren();
+        function top(id) {
+          while (node(id).parent !== null) id = node(id).parent;
+          return id;
+        }
+        for (const f of districtModel.flows.filter(relevant)) {
+          const a = scope ? f.from : top(f.from),
+            b = scope ? f.to : top(f.to);
+          if (a === b) continue;
+          const t = frame.transfers[f.id];
+          const row = element("div"),
+            left = element("div"),
+            right = element("div");
+          row.className = "eLine";
+          left.append(element("b", f.name), element("small", node(a).name + " → " + node(b).name));
+          const info = element(
+            "small",
+            t.late
+              ? money(t.late) + " overdue"
+              : t.pending
+                ? money(t.pending) + " not due"
+                : "On schedule",
+          );
+          if (t.late) info.style.color = "#ffbd77";
+          right.append(element("b", money(t.paid)), info);
+          row.append(left, right);
+          $("eFlows").append(row);
+        }
+        const key = $("eMetric").value;
+        const value = frame.transfers[key].cumulative,
+          base = reference.frames[day() - 1].transfers[key].cumulative;
+        $("eValue").textContent = money(value) + " through day " + day();
+        $("eDiff").textContent =
+          "Original " +
+          money(base) +
+          " · change " +
+          (value < base ? "−" : "+") +
+          money(Math.abs(value - base));
+        const chart = $("eChart");
+        chart.replaceChildren();
+        const peak = Math.max(1, run.ends.flows[key].paid);
+        for (const point of run.frames) {
+          const bar = element("i");
+          bar.style.height = (100 * point.transfers[key].cumulative) / peak + "%";
+          bar.className = point.day === day() ? "current" : point.day > day() ? "future" : "";
+          chart.append(bar);
+        }
+      }
+      function start(model) {
+        const checked = runEconomy(model);
+        districtModel = model;
+        reference = run = checked;
+        graph = economyGraph(model);
+        $("eSlider").max = model.days;
+        $("eSlider").value = Math.min(14, model.days);
+        $("eMetric").replaceChildren(...model.flows.map((f) => new Option(f.name, f.id)));
+        $("eMetric").value = model.flows.at(-1).id;
+        enter(null);
+      }
+      $("eSlider").oninput = draw;
+      $("eMetric").onchange = draw;
+      $("eReset").onclick = () => start(structuredClone(districtExample));
+      $("eExport").onclick = () => download(districtModel, "SimStack-economy.json");
+      $("eLoad").onclick = () => $("eFile").click();
+      const picker = $("eFile");
+      picker.onchange = async () => {
+        const file = picker.files[0];
+        if (!file) return;
+        picker.value = "";
+        try {
+          if (file.size > 200000) throw Error("Use a model under 200 KB.");
+          const parsed = JSON.parse(await file.text());
+          if (picker.isConnected) start(parsed);
+        } catch (e) {
+          if (picker.isConnected) $("eStatus").textContent = e.message;
+        }
+      };
+      start(districtModel);
+    };
   </script>
 </html>

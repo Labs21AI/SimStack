@@ -1,0 +1,88 @@
+{
+  "version": "economy-1",
+  "name": "Harbour district",
+  "days": 30,
+  "entities": [
+    {
+      "id": "buyer",
+      "name": "Anchor buyer",
+      "cash": 30000
+    },
+    {
+      "id": "supplier",
+      "name": "Harbour Works",
+      "children": [
+        {
+          "id": "sales",
+          "name": "Sales",
+          "cash": 0
+        },
+        {
+          "id": "treasury",
+          "name": "Treasury",
+          "cash": 4000
+        },
+        {
+          "id": "payroll",
+          "name": "Payroll",
+          "cash": 0
+        }
+      ]
+    },
+    {
+      "id": "workers",
+      "name": "Employee households",
+      "cash": 0
+    },
+    {
+      "id": "shop",
+      "name": "Local retailers",
+      "cash": 0
+    },
+    {
+      "id": "lender",
+      "name": "Credit union",
+      "cash": 10000
+    }
+  ],
+  "flows": [
+    {
+      "id": "invoice",
+      "name": "Customer invoices",
+      "from": "buyer",
+      "to": "sales",
+      "daily": 1000,
+      "delay": 14
+    },
+    {
+      "id": "sweep",
+      "name": "Sales receipts",
+      "from": "sales",
+      "to": "treasury",
+      "source": "invoice",
+      "percent": 100
+    },
+    {
+      "id": "fund",
+      "name": "Payroll budget",
+      "from": "treasury",
+      "to": "payroll",
+      "daily": 800
+    },
+    {
+      "id": "wages",
+      "name": "Wages",
+      "from": "payroll",
+      "to": "workers",
+      "daily": 800
+    },
+    {
+      "id": "spend",
+      "name": "Retail spending",
+      "from": "workers",
+      "to": "shop",
+      "source": "wages",
+      "percent": 75
+    }
+  ]
+}

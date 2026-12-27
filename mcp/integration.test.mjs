@@ -35,9 +35,10 @@ test(
         adaptive: 800,
         delta: 240,
       });
-      for (const name of ["reach", "dispatch", "commuters", "draft", "staffing"]) {
+      for (const name of ["economy", "reach", "dispatch", "commuters", "draft", "staffing"]) {
         const s = await sample(name);
         const r = await call(s.tool, s.arguments);
+        if (name === "economy") assert.equal(r.flows.spend.paid, 15000);
         if (name === "reach") assert.equal(r.reached, 6485);
         if (name === "staffing") assert.equal(r.tested, 24);
         if (name === "draft") assert.equal(r.metric, "cash");
