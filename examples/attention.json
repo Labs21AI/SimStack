@@ -1,0 +1,47 @@
+{
+  "version": "graph-1",
+  "steps": 16,
+  "entities": [
+    { "id": "studio", "name": "Studio", "x": 0, "y": 50, "attributes": { "posts": 0 } },
+    { "id": "viewers", "name": "Viewers", "x": 50, "y": 7, "attributes": { "interest": 0 } },
+    { "id": "community", "name": "Community", "x": 98, "y": 86, "attributes": { "members": 0 } }
+  ],
+  "rules": [
+    {
+      "from": "studio",
+      "to": "studio",
+      "kind": "increase",
+      "attribute": "posts",
+      "amount": 1,
+      "watch": "posts",
+      "minimum": 0
+    },
+    {
+      "from": "studio",
+      "to": "viewers",
+      "kind": "increase",
+      "attribute": "interest",
+      "amount": 6,
+      "watch": "posts",
+      "minimum": 2
+    },
+    {
+      "from": "viewers",
+      "to": "community",
+      "kind": "increase",
+      "attribute": "members",
+      "amount": 4,
+      "watch": "interest",
+      "minimum": 18
+    },
+    {
+      "from": "community",
+      "to": "studio",
+      "kind": "increase",
+      "attribute": "posts",
+      "amount": 1,
+      "watch": "members",
+      "minimum": 12
+    }
+  ]
+}

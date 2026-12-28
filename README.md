@@ -6,6 +6,46 @@ Use the JavaScript runtime for agent decisions and connected worlds, the offline
 builder for interactive experiments, or the Python package for paired Monte Carlo
 comparisons. Each works independently without runtime dependencies.
 
+## One engine for many kinds of worlds
+
+Model a town sharing water with an orchard, an audience responding to a creator, or a factory waiting for parts. Start with entities, give them measurable attributes and connect them with rules.
+
+### Target architecture
+
+```mermaid
+flowchart TD
+    A[AI + Visual Simulation Builder] --> B[Universal Simulation Engine]
+    B --> C[Agents and behaviors]
+    B --> D[Resources and constraints]
+    B --> E[Events and interactions]
+    B --> F[Learning and adaptation]
+    C --> G[Domain modules]
+    D --> G
+    E --> G
+    F --> G
+    G --> H[Economies]
+    G --> I[Social networks]
+    G --> J[Businesses]
+    G --> K[Cities and societies]
+    G --> L[Virtual worlds]
+    G --> M[Logistics and infrastructure]
+    G --> N[Scientific simulations]
+```
+
+**Available today** — The [entity graph](docs/graph.md) runs conditional rules on the shared agent runtime. The builder also includes AI-assisted drafting and specialized models for populations, social reach, operations and economies. These models still use their own formats.
+
+**Planned** — Bring the domain models together, expand learning across runs and add dedicated city, virtual world and scientific modules. The diagram shows the direction of the project.
+
+### Try a simulation
+
+Run the same engine on two different systems with Node.js 20 or newer.
+
+```sh
+node core/cli.mjs run examples/water.json --summary
+node core/cli.mjs run examples/attention.json --summary
+```
+
+
 Try [Capacity lab](docs/capacity.md) for freight, compute and maintenance workloads, with editable routes, shared backup and a one-click bottleneck comparison. Try the **Order pipeline** preset.
 
 Explore the [financial network](docs/network.md) in **Economy → Financial network** to trace mortgage losses into company payroll. See the [paired study of 1,100 runs](docs/network-study.md).
