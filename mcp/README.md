@@ -39,9 +39,9 @@ whether the extra server pays for itself requires more assumptions.
 
 | Tool | Input | Output |
 | --- | --- | --- |
-| simstack_example | name from water, attention, fulfillment, capacity, network, cycle, economy, reach, queue, draft, commuters, dispatch, staffing | Next tool and editable arguments |
+| simstack_example | name from resupply, water, attention, fulfillment, capacity, network, cycle, economy, reach, queue, draft, commuters, dispatch, staffing | Next tool and editable arguments |
 | simstack_run | model | Summary for mortgage contagion, business cycles, nested economies, social reach, a queue, numeric model, population or connected world |
-| simstack_compare | model from dispatch or another connected world | Fixed deliveries, adaptive deliveries and difference |
+| simstack_compare | model from dispatch or resupply | Delivery comparison for connected worlds or target gaps per agent for graphs with goals |
 | simstack_experiment | spec from staffing or another numeric experiment | Five leading choices at most, sensitivity and paired check |
 
 Each call is independent. Pass the complete updated input on every call.

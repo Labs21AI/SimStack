@@ -29,6 +29,9 @@ test(
       assert.equal((await call(queue.tool, queue.arguments)).meanWait, 17);
       queue.arguments.model.servers = 3;
       assert.equal((await call(queue.tool, queue.arguments)).meanWait, 5.6);
+      const comparison=await call("simstack_compare",(await sample("resupply")).arguments);
+      assert.equal(comparison.reactive[0].meanGap,6);
+      assert.ok(comparison.adaptive[0].meanGap<1);
       const model = (await sample("dispatch")).arguments.model;
       assert.deepEqual(await call("simstack_compare", { model }), {
         fixed: 560,
@@ -36,6 +39,7 @@ test(
         delta: 240,
       });
       for (const name of [
+        "resupply",
         "water",
         "attention",
         "fulfillment",
@@ -51,6 +55,7 @@ test(
       ]) {
         const s = await sample(name);
         const r = await call(s.tool, s.arguments);
+        if (name === "resupply") assert.equal(r.agents.length, 2);
         if (name === "water") assert.equal(r.state.farm.fruit, 24);
         if (name === "attention") assert.equal(r.state.community.members, 44);
         if (name === "fulfillment") assert.equal(r.completed+r.transit+r.waiting,1260);

@@ -11,6 +11,7 @@ import {
   runCycle,
   runCapacity,
   runGraph,
+  compareGraphAgents,
   runNetwork,
   runWorldModel,
   runPopulation,
@@ -20,7 +21,7 @@ import {
 
 // Only these bundled examples are readable. Callers supply inline data.
 const samples = new Map(
-  ["water", "attention", "fulfillment", "capacity", "network", "cycle", "economy", "reach", "queue", "draft", "commuters", "dispatch", "staffing"].map(
+  ["resupply", "water", "attention", "fulfillment", "capacity", "network", "cycle", "economy", "reach", "queue", "draft", "commuters", "dispatch", "staffing"].map(
     (name) => {
       const data = JSON.parse(
         readFileSync(new URL("../examples/" + name + ".json", import.meta.url), "utf8"),
@@ -55,7 +56,7 @@ function register(name, description, inputSchema, run) {
 }
 register(
   "simstack_example",
-  "Get editable inputs. Use water or attention for editable entity graphs, fulfillment for linked processing stages, capacity for workloads, downtime and shared backups, network for housing and bank failures, cycle for endogenous recessions and recovery, economy for nested company cash flows, reach for social channels, draft for numerical Monte Carlo, queue for service lines, commuters for populations, dispatch for logistics or staffing for an experiment.",
+  "Get editable inputs. Use resupply for agents with memory, water or attention for editable entity graphs, fulfillment for linked processing stages, capacity for workloads, downtime and shared backups, network for housing and bank failures, cycle for endogenous recessions and recovery, economy for nested company cash flows, reach for social channels, draft for numerical Monte Carlo, queue for service lines, commuters for populations, dispatch for logistics or staffing for an experiment.",
   { name: z.enum([...samples.keys()]) },
   ({ name }) => ({
     tool: name === "staffing" ? "simstack_experiment" : "simstack_run",
@@ -97,9 +98,10 @@ register(
 );
 register(
   "simstack_compare",
-  "Compare fixed and adaptive routing on the same connected world. Delta is adaptive minus fixed deliveries.",
+  "Compare fixed and adaptive routing for world-1, or fixed, reactive and adaptive target gaps for graph-1 with goals.",
   { model: object },
   ({ model }) => {
+    if (model.version === "graph-1") return compareGraphAgents(model);
     if (model.version !== "world-1") throw Error("Provide a world-1 model.");
     const pair = comparePolicies(model);
     return {
