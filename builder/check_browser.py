@@ -53,6 +53,25 @@ def graph_editor(page):
     assert not page.locator(".gRule").count()
     page.click("#gUndo")
     assert page.locator(".gRule").count()==1
+    page.click("#gAI")
+    assert "2 entities" in page.inner_text("#proposal")
+    page.get_by_text("Run preview", exact=True).click()
+    page.get_by_text("Pin baseline", exact=True).click()
+    page.fill("#message","Move two instead")
+    page.click("#copyChat")
+    assert "graph-1" in page.input_value("#chatPrompt")
+    model=json.loads(saved.value.path().read_text())["config"]
+    model["rules"][0]["amount"]=2
+    page.fill("#chatJSON",json.dumps({"reply":"Updated","draft":{"assumptions":["Test"],"model":model}}))
+    page.click("#pasteChat")
+    page.get_by_text("Run preview",exact=True).click()
+    assert "node2.units · 6 → 4" in page.inner_text("#proposal")
+    page.get_by_text("Replace World graph model",exact=True).click()
+    page.click("#gRun")
+    assert "units  4" in page.locator('[data-id="node2"]').text_content()
+    page.click("#close")
+    page.click("#chat")
+    page.click("#clearChat")
     page.click("#close")
 
 
