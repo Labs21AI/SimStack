@@ -1,0 +1,109 @@
+{
+  "version": "timelines-1",
+  "graph": {
+    "version": "graph-1",
+    "steps": 12,
+    "entities": [
+      {
+        "id": "lake",
+        "name": "Reservoir",
+        "x": 4,
+        "y": 48,
+        "attributes": {
+          "water": 120
+        }
+      },
+      {
+        "id": "town",
+        "name": "Town",
+        "x": 92,
+        "y": 9,
+        "attributes": {
+          "water": 0
+        }
+      },
+      {
+        "id": "farm",
+        "name": "Orchard",
+        "x": 92,
+        "y": 88,
+        "attributes": {
+          "water": 0,
+          "fruit": 0
+        }
+      }
+    ],
+    "rules": [
+      {
+        "from": "lake",
+        "to": "town",
+        "kind": "transfer",
+        "attribute": "water",
+        "amount": 7,
+        "watch": "water",
+        "minimum": 1
+      },
+      {
+        "from": "lake",
+        "to": "farm",
+        "kind": "transfer",
+        "attribute": "water",
+        "amount": 5,
+        "watch": "water",
+        "minimum": 30
+      },
+      {
+        "from": "farm",
+        "to": "farm",
+        "kind": "increase",
+        "attribute": "fruit",
+        "amount": 3,
+        "watch": "water",
+        "minimum": 5
+      },
+      {
+        "from": "farm",
+        "to": "farm",
+        "kind": "decrease",
+        "attribute": "water",
+        "amount": 5,
+        "watch": "water",
+        "minimum": 5
+      }
+    ]
+  },
+  "fork": 4,
+  "metric": "farm.fruit",
+  "branches": [
+    {
+      "name": "Water conservation",
+      "changes": [
+        {
+          "rule": 0,
+          "field": "amount",
+          "value": 4
+        }
+      ]
+    },
+    {
+      "name": "Orchard upgrades",
+      "changes": [
+        {
+          "rule": 0,
+          "field": "amount",
+          "value": 4
+        },
+        {
+          "rule": 1,
+          "field": "minimum",
+          "value": 15
+        },
+        {
+          "rule": 2,
+          "field": "amount",
+          "value": 4
+        }
+      ]
+    }
+  ]
+}

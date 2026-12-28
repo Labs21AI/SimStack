@@ -12,13 +12,14 @@ import {
   runCycle,
   runCapacity,
   runGraph,
+  runTimelines,
   compareGraphAgents,
   runNetwork,
   experiment,
 } from "./index.mjs";
 
 const help = `Usage: node core/cli.mjs run|compare|validate|experiment FILE [--demand FILE] [--summary]
-Use - for stdin. JSON goes to stdout. Compare supports a connected world or a graph with goals.`;
+Use - for stdin. JSON goes to stdout. Compare supports timelines, a connected world or a graph with goals.`;
 function read(path) {
   const raw = readFileSync(path === "-" ? 0 : path, "utf8");
   if (raw.length > 16000000) throw Error("Maximum input size is 16 million characters");
@@ -45,7 +46,11 @@ function main([command, file, ...args]) {
   if (raw.customRank) throw Error("Replay custom rank functions through the JS API");
   const data = raw.world ?? raw.config ?? raw;
   let result;
-  if (command === "compare" && data.version === "graph-1") {
+  if (data.version === "timelines-1") {
+    if (demand !== undefined) throw Error("Demand traces apply only to worlds");
+    const run=runTimelines(data);
+    result=summary?run.ends:run;
+  } else if (command === "compare" && data.version === "graph-1") {
     if (demand !== undefined) throw Error("Demand traces apply only to worlds");
     result = compareGraphAgents(data);
   } else if (data.version === "graph-1" || data.version === "capacity-1") {

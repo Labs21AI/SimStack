@@ -29,6 +29,10 @@ test(
       assert.equal((await call(queue.tool, queue.arguments)).meanWait, 17);
       queue.arguments.model.servers = 3;
       assert.equal((await call(queue.tool, queue.arguments)).meanWait, 5.6);
+      const timelines=(await sample("timelines")).arguments;
+      const paths=await call("simstack_compare",timelines);
+      assert.deepEqual(paths,await call("simstack_run",timelines));
+      assert.equal(paths.paths.length,3);
       const comparison=await call("simstack_compare",(await sample("resupply")).arguments);
       assert.equal(comparison.reactive[0].meanGap,6);
       assert.ok(comparison.adaptive[0].meanGap<1);

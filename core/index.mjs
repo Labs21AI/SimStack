@@ -20,3 +20,4 @@ export { compareCapacity, allocateTiers, shareCapacity, runCapacity } from "./ca
 export { runNetwork } from "./network.mjs";
 export { diagnoseNetwork } from "./crisis.mjs";
 export { validateGraph, runGraph, compareGraphAgents } from "./graph.mjs";
+export { runTimelines, timelineFields } from "./timelines.mjs";

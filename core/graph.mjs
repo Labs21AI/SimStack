@@ -64,14 +64,15 @@ function validateGraph(c) {
 
 // A controller sees the opening balance and its own last settled action.
 // Estimate everything else affecting the balance, including other agents.
-function graphController(rule, index, frames, mode) {
+function graphController(rule, index, frames, mode, prior) {
   const sign = rule.kind === "decrease" ? -1 : 1;
   return {
     id: "goal" + index,
+    memory: prior ? { opening: prior.opening, forecast: prior.forecast } : null,
     decide({ state, memory }) {
       const opening = state[rule.to][rule.attribute];
       const observed = memory
-        ? opening - memory.opening - sign * frames.at(-1).events[index].moved
+        ? opening - memory.opening - sign * (frames.at(-1)?.events[index] ?? prior).moved
         : null;
       const weight = rule.goal.memory / 100;
       const forecast =
@@ -92,14 +93,16 @@ function graphController(rule, index, frames, mode) {
 function runGraph(config) {
   return simulateGraph(config, "adaptive");
 }
-function simulateGraph(config, mode) {
+// Only the suffix is executed when resuming an internally generated frame.
+// The frame carries settled amounts as well as each agent's forecast.
+function simulateGraph(config, mode, checkpoint) {
   validateGraph(config);
   const initial = Object.fromEntries(config.entities.map((e) => [e.id, e.attributes]));
   const frames = [];
   const goals = config.rules.flatMap((r, i) => (r.goal ? [i] : []));
   const { state } = runAgents({
-    initial,
-    steps: config.steps,
+    initial: checkpoint?.state ?? initial,
+    steps: config.steps - (checkpoint?.tick ?? 0),
     capture: false,
     agents: [
       {
@@ -108,7 +111,7 @@ function simulateGraph(config, mode) {
           action: config.rules.map((r) => state[r.from][r.watch] >= r.minimum),
         }),
       },
-      ...goals.map((i) => graphController(config.rules[i], i, frames, mode)),
+      ...goals.map((i) => graphController(config.rules[i], i, frames, mode, checkpoint?.events[i])),
     ],
     settle({ state, actions, tick }) {
       // Reserve debits against opening quantities. No credit can be reused this step.
@@ -136,7 +139,7 @@ function simulateGraph(config, mode) {
         const r = config.rules[i];
         events[i].gap = Math.abs(state[r.to][r.attribute] - r.goal.target);
       }
-      frames.push({ tick, state, events });
+      frames.push({ tick: tick + (checkpoint?.tick ?? 0), state, events });
       return state;
     },
   });
@@ -177,4 +180,4 @@ function compareGraphAgents(config) {
   const run = (mode) => simulateGraph(config, mode).ends.agents;
   return { fixed: run("fixed"), reactive: run("reactive"), adaptive: run("adaptive") };
 }
-export { validateGraph, runGraph, compareGraphAgents };
+export { simulateGraph, validateGraph, runGraph, compareGraphAgents };
