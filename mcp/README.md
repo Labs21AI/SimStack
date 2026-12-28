@@ -41,11 +41,12 @@ whether the extra server pays for itself requires more assumptions.
 | --- | --- | --- |
 | simstack_example | name from timelines, resupply, water, attention, fulfillment, capacity, network, cycle, economy, reach, queue, draft, commuters, dispatch, staffing | Next tool and editable arguments |
 | simstack_run | model | Summary for mortgage contagion, business cycles, nested economies, social reach, a queue, numeric model, population or connected world |
+| simstack_explain | timelines model, optional zero-based branch and step | Ranked contributions and interactions for the selected outcome |
 | simstack_compare | model from timelines, dispatch or resupply | Final differences for timelines.  Delivery comparison for connected worlds or target gaps per agent for graphs with goals |
 | simstack_experiment | spec from staffing or another numeric experiment | Five leading choices at most, sensitivity and paired check |
 
 Each call is independent. Pass the complete updated input on every call.
-The server reads eight bundled examples at startup. Tools accept inline
+The server reads bundled examples at startup. Tools accept inline
 JSON only and check a 64 KiB argument budget after parsing. Core simulation
 limits still apply. Run as a local subprocess with a trusted client.
 The server has no HTTP listener, file-writing tool or provider configuration.

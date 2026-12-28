@@ -15,8 +15,18 @@ def timelines(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
     page.click("#timelineOpen")
     assert "+17" in page.inner_text("#tCards")
+    page.select_option("#tPick","1")
+    page.click("#tExplain")
+    assert "+6.33" in page.inner_text("#tDrivers")
+    assert "8 combinations" in page.inner_text("#tDrivers")
+    with page.expect_download() as ranking:
+        page.get_by_role("button",name="Export ranking",exact=True).click()
+    assert json.loads(ranking.value.path().read_text())["analysis"]["jointEffect"]==6
     page.click("#tJump")
     assert "SHARED HISTORY" in page.inner_text("#tStep")
+    assert "still share" in page.inner_text("#tDrivers")
+    page.select_option("#tPick","0")
+    assert not page.inner_text("#tDrivers")
     assert len(set(page.locator("#tCards strong").all_inner_texts())) == 1
     page.click("#tEnd")
     page.click("#tAdd")

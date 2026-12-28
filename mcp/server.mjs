@@ -12,6 +12,7 @@ import {
   runCapacity,
   runGraph,
   runTimelines,
+  timelineDrivers,
   compareGraphAgents,
   runNetwork,
   runWorldModel,
@@ -97,6 +98,12 @@ register(
         );
     }
   },
+);
+register(
+  "simstack_explain",
+  "Rank settings for one timelines-1 alternative against baseline. Branch index starts at 0. Step defaults to the final step.",
+  {model:object,branch:z.number().int().min(0).max(2).optional(),step:z.number().int().min(0).max(365).optional()},
+  ({model,branch,step})=>timelineDrivers(model,branch)(step),
 );
 register(
   "simstack_compare",
