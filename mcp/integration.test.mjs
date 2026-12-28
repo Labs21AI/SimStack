@@ -36,6 +36,8 @@ test(
         delta: 240,
       });
       for (const name of [
+        "water",
+        "attention",
         "fulfillment",
         "capacity",
         "network",
@@ -49,6 +51,8 @@ test(
       ]) {
         const s = await sample(name);
         const r = await call(s.tool, s.arguments);
+        if (name === "water") assert.equal(r.state.farm.fruit, 24);
+        if (name === "attention") assert.equal(r.state.community.members, 44);
         if (name === "fulfillment") assert.equal(r.completed+r.transit+r.waiting,1260);
         if (name === "capacity") assert.equal(r.arrivals, r.completed + r.waiting);
         if (name === "network") assert.equal(r.finance.failures, 4);

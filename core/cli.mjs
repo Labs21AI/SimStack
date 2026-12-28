@@ -11,6 +11,7 @@ import {
   runEconomy,
   runCycle,
   runCapacity,
+  runGraph,
   runNetwork,
   experiment,
 } from "./index.mjs";
@@ -43,9 +44,9 @@ function main([command, file, ...args]) {
   if (raw.customRank) throw Error("Replay custom rank functions through the JS API");
   const data = raw.world ?? raw.config ?? raw;
   let result;
-  if (data.version === "capacity-1") {
+  if (data.version === "graph-1" || data.version === "capacity-1") {
     if (command === "compare" || demand !== undefined) throw Error("Expected a connected world");
-    const run = runCapacity(data);
+    const run = data.version === "graph-1" ? runGraph(data) : runCapacity(data);
     result = summary ? run.ends : run;
   } else if (data.version === "network-1" || data.version === "cycle-1") {
     if (command === "compare" || demand !== undefined) throw Error("Expected a connected world");
