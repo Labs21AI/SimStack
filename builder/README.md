@@ -4,6 +4,11 @@ Download [SimStack.html](SimStack.html) with **Download raw file** and open it l
 The standalone file includes the model editor and runtime. No account, installation,
 provider key or network connection is required for simulations.
 
+## World graph
+
+Build a custom system from entities and conditional rules. Open World graph and choose Water or Audience. Select Edit with AI to revise a saved graph in chat, or work entirely offline with the visual editor. [See the graph guide](../docs/graph.md).
+
+
 ## Agent experiment
 
 Choose **Templates → Warehouse outage** and **Compare both**. Replay day 3.

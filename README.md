@@ -40,6 +40,8 @@ flowchart TD
 
 Open [builder/SimStack.html](builder/SimStack.html) locally and choose **World graph**. Try Water or Audience, drag the entities, connect a pair and save a rule. Run the model and scrub through the results. No API key is required.
 
+For an AI-assisted revision, choose **Edit with AI** in World graph. [Preview and compare the proposed rules](docs/graph.md#design-or-revise-a-graph-in-chat) before replacing your model.
+
 Run the same engine on two different systems with Node.js 20 or newer.
 
 ```sh

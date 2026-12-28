@@ -25,3 +25,11 @@ The engine is deterministic. No code is evaluated from a model. It provides neit
 Open builder/SimStack.html locally and choose **World graph**. Select Water or Audience, or start blank. Drag entities or move a focused entity with the arrow keys. If two overlap, use the entity selector. Select a source, press Connect and choose a destination. Save the rule. Self-directed increases and decreases appear in the rule list. Transfers require a shared attribute. Save entity changes before switching selections. Remove dependent rules before deleting an attribute.
 
 Run the simulation. Scrub from opening values to the final step and click an entity to inspect its history. Each chart has its own scale. The canvas shows the first two attributes and the history lists all of them. Export recomputes the saved model and downloads a JSON run. Import accepts a model or run and reads only the configuration. Undo restores up to 30 graph changes within a session. Reloading the page clears local edits.
+
+## Design or revise a graph in chat
+
+Choose Build with AI and ask for a World graph. For example, try “Model two islands sharing a ferry. Start with 80 passengers on one island and 20 on the other. Move up to six each way per hour for a day. Show the counts on both islands.” Give a time unit, quantities and any constraints that matter.
+
+To revise the current graph, save edits and choose Edit with AI. This copies the saved model into a fresh chat draft locally and retains any pinned baseline. Run preview and pin the result. Ask for a change, inspect the proposed JSON and preview it again. Matching horizons, entity IDs and attribute keys enable a side-by-side comparison. Verify that the units still mean the same thing. Replace World graph model opens the proposed graph in the editor and replaces the previous one. Export first to keep a copy.
+
+Direct chat requires the local launcher and your OpenAI key. Sending a message shares chat context, copied models, results and pinned baselines with the provider and may incur charges. The standalone HTML also supports copying the prompt and pasting an assistant's JSON reply. In either workflow SimStack checks the graph structure and computes previews locally. A structurally valid proposal can still have incorrect assumptions.
