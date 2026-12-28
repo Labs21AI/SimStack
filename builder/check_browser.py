@@ -11,6 +11,22 @@ from playwright.sync_api import sync_playwright
 import launch
 
 
+def financial_network(page):
+    page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    page.click("#economy")
+    page.click("#networkOpen")
+    assert "277 of 400" in page.inner_text("#nRead")
+    assert "creditor loss" in page.inner_text("#nRead")
+    page.fill("#n_seed", "1")
+    page.click("#nForm button.primary")
+    assert "0 banks failed" in page.inner_text("#nRead")
+    with page.expect_download() as saved:
+        page.click("#nSave")
+    assert json.loads(saved.value.path().read_text())["config"]["seed"] == 1
+    page.click("#nReset")
+    page.click("#nBack")
+
+
 def business_cycles(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
     page.click("#economy")
@@ -399,6 +415,7 @@ if __name__ == "__main__":
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.set_default_timeout(5000)
+        financial_network(page)
         business_cycles(page)
         economy(page)
         chat_workspaces(page)
