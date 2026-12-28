@@ -93,6 +93,27 @@ function simulateCycle(config, network) {
   for (let quarter = 1; quarter <= config.quarters; quarter++) {
     const pay = (from, to, id, amount) => ledger.trade(quarter, { from, to, id }, amount, amount);
     const credit = network?.open(frames.at(-1));
+    // New operators acquire debt-free vacant leases only when households
+    // can invest from savings and the site has a credible credit offer.
+    if (network?.recovery) {
+      for (const [i, f] of firms.entries()) {
+        if (
+          !f.closed ||
+          quarter - f.closed < 2 ||
+          credit[i] < 0.6 ||
+          f.debt ||
+          households - dividends < 6800
+        )
+          continue;
+        ledger.invest(quarter, f.id, 3400);
+        households -= 3400;
+        f.cash += 3400;
+        f.entered = quarter;
+        f.generation = (f.generation ?? 0) + 1;
+        f.plan = f.forecast = 80;
+        delete f.closed;
+      }
+    }
     const inventory = sum("stock");
     // Plans take one quarter to implement. Credit limits follow expected receipts.
     for (const [index, f] of firms.entries()) {

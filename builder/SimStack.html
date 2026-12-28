@@ -1071,7 +1071,7 @@
       ><button id="audience">◎ &nbsp; Social reach</button><button id="popButton">People</button
       ><button id="expert">ƒ &nbsp; Advanced</button> <button id="describe">✦ Describe</button>
       <button id="experiment">Experiments</button>
-      <button id="economy">Economy</button>
+      <button id="capacityOpen">Capacity lab</button><button id="economy">Economy</button>
       <button id="chat">✦ Build with AI</button>
     </div>
     <section id="population" hidden>
@@ -2695,7 +2695,9 @@
         )
           throw Error("Invalid ledger posting.");
         const sign = (k) =>
-          ["cash", "loans", "receivable", "expense", "distributions"].includes(k) ? 1 : -1;
+          ["cash", "loans", "receivable", "investments", "expense", "distributions"].includes(k)
+            ? 1
+            : -1;
         b[debit] += sign(debit) * amount;
         b[credit] -= sign(credit) * amount;
         journal.push({ day, entity, event, debit, credit, amount });
@@ -2751,7 +2753,7 @@
         }
         for (const [id, b] of Object.entries(books)) {
           const equity = b.capital + b.income - b.expense - b.distributions;
-          const assets = b.cash + b.receivable + b.loans;
+          const assets = (b.investments ?? 0) + b.cash + b.receivable + b.loans;
           const liabilities = b.payable + b.debt;
           if (
             Object.values(b).some((x) => x < 0 || !Number.isSafeInteger(x)) ||
@@ -2767,7 +2769,12 @@
         }
         return snapshot;
       }
-      return { journal, trade, finance, distribution, close };
+      function invest(day, firm, amount) {
+        books.households.investments ??= 0;
+        post(day, "households", "Lease investment", "investments", "cash", amount);
+        post(day, firm, "Lease investment", "cash", "capital", amount);
+      }
+      return { journal, trade, finance, distribution, close, invest };
     }
     // Groups aggregate leaves. They never own a second copy of the same cash.
     function economyGraph(config) {
@@ -3020,6 +3027,27 @@
       for (let quarter = 1; quarter <= config.quarters; quarter++) {
         const pay = (from, to, id, amount) => ledger.trade(quarter, { from, to, id }, amount, amount);
         const credit = network?.open(frames.at(-1));
+        // New operators acquire debt-free vacant leases only when households
+        // can invest from savings and the site has a credible credit offer.
+        if (network?.recovery) {
+          for (const [i, f] of firms.entries()) {
+            if (
+              !f.closed ||
+              quarter - f.closed < 2 ||
+              credit[i] < 0.6 ||
+              f.debt ||
+              households - dividends < 6800
+            )
+              continue;
+            ledger.invest(quarter, f.id, 3400);
+            households -= 3400;
+            f.cash += 3400;
+            f.entered = quarter;
+            f.generation = (f.generation ?? 0) + 1;
+            f.plan = f.forecast = 80;
+            delete f.closed;
+          }
+        }
         const inventory = sum("stock");
         // Plans take one quarter to implement. Credit limits follow expected receipts.
         for (const [index, f] of firms.entries()) {
@@ -3160,6 +3188,90 @@
         },
       };
     }
+    // Largest remainder allocation. Ties follow input order, quantities stay integral.
+    function shareCapacity(requests, available) {
+      const valid = (x) => Number.isInteger(x) && x >= 0 && x <= 1e7;
+      if (
+        !Array.isArray(requests) ||
+        requests.length > 1000 ||
+        !valid(available) ||
+        !Array.from(requests).every(valid)
+      )
+        throw Error("Invalid capacity");
+      const total = requests.reduce((a, b) => a + b, 0);
+      if (available >= total) return requests.slice();
+      const result = requests.map((n) => Math.floor((n * available) / total));
+      let left = available - result.reduce((a, b) => a + b, 0);
+      const order = requests
+        .map((n, i) => ({ i, remainder: (n * available) % total }))
+        .sort((a, b) => b.remainder - a.remainder);
+      for (let i = 0; i < left; i++) result[order[i].i]++;
+      return result;
+    }
+    function runCapacity(config) {
+      const { ticks, reserve, repair, sites } = config;
+      const valid = (x, low, high) => Number.isInteger(x) && x >= low && x <= high;
+      if (
+        config.version !== "capacity-1" ||
+        Object.keys(config).length !== 5 ||
+        !valid(ticks, 1, 365) ||
+        !valid(reserve, 0, 100000) ||
+        !valid(repair, 1, 60) ||
+        !Array.isArray(sites) ||
+        !valid(sites.length, 1, 32) ||
+        !Array.from(sites).every(
+          (s) =>
+            s &&
+            Object.keys(s).length === 4 &&
+            typeof s.name === "string" &&
+            s.name.trim() &&
+            s.name.length <= 50 &&
+            valid(s.capacity, 1, 10000) &&
+            valid(s.arrivals, 0, 10000) &&
+            valid(s.endurance, 1, 1000000),
+        ) ||
+        new Set(sites.map((s) => s.name)).size !== sites.length
+      )
+        throw Error("Check capacity inputs and unique site names.");
+      const nodes = sites.map((s) => ({ ...s, queue: 0, offline: 0, used: 0 }));
+      const frames = [],
+        ends = { arrivals: 0, completed: 0, outsourced: 0, outages: 0, waiting: 0, peak: 0 };
+      for (let tick = 1; tick <= ticks; tick++) {
+        for (const n of nodes) {
+          n.queue += n.arrivals;
+          ends.arrivals += n.arrivals;
+          n.local = n.offline ? 0 : Math.min(n.capacity, n.queue, n.endurance - n.used);
+          n.used += n.local;
+          n.queue -= n.local;
+        }
+        const grants = shareCapacity(
+          nodes.map((n) => n.queue),
+          reserve,
+        );
+        let completed = 0,
+          waiting = 0;
+        for (const [i, n] of nodes.entries()) {
+          n.backup = grants[i];
+          n.queue -= n.backup;
+          waiting += n.queue;
+          ends.outsourced += n.backup;
+          completed += n.local + n.backup;
+          n.down = !!n.offline;
+          if (n.offline) {
+            if (!--n.offline) n.used = 0;
+          } else if (n.used === n.endurance) {
+            n.offline = repair;
+            ends.outages++;
+          }
+        }
+        ends.completed += completed;
+        ends.waiting = waiting;
+        ends.peak = Math.max(ends.peak, waiting);
+        if (ends.completed + waiting !== ends.arrivals) throw Error("Unbalanced queue");
+        frames.push({ tick, completed, waiting, sites: structuredClone(nodes) });
+      }
+      return { config: structuredClone(config), frames, ends };
+    }
 
     // Mortgage exposures are a separate normalized risk book. Each bank underwrites
     // 100 properties. Only lending capacity crosses into the payroll cash ledger.
@@ -3178,6 +3290,9 @@
         feedback,
         spending,
       } = config;
+      const recovery = config.recovery ?? false;
+      if (Object.hasOwn(config, "recovery") && typeof config.recovery !== "boolean")
+        throw Error("Check recovery setting");
       const ranges = {
         rent: [0, 1500],
         liquidation: [0, 100],
@@ -3193,7 +3308,8 @@
       if (
         config.version !== "network-1" ||
         Object.keys(config).some(
-          (k) => !Object.hasOwn(ranges, k) && !["version", "policy", "feedback"].includes(k),
+          (k) =>
+            !Object.hasOwn(ranges, k) && !["version", "policy", "feedback", "recovery"].includes(k),
         ) ||
         typeof policy !== "boolean" ||
         typeof feedback !== "boolean" ||
@@ -3227,6 +3343,11 @@
         forced = 0,
         rate = 3,
         frame;
+      // A separately capitalized bridge facility can take over failed payroll
+      // lines after two settlement periods. The old mortgage estates stay frozen.
+      let bridgeCapital = 4 * capital;
+      const age = [0, 0, 0, 0],
+        bridges = [false, false, false, false];
       function open(previous) {
         const jobs = (previous?.output ?? 360) / 400;
         const income = 0.65 + 0.35 * jobs;
@@ -3320,7 +3441,30 @@
             ? 0
             : Math.min(1, solvency * 1.5, b.funding + ((1 - b.funding) * backstop) / 100);
         }
+        let offers = banks.map((b) => b.offer);
+        let resolution = {};
+        if (recovery) {
+          const opened = [];
+          for (const b of banks) {
+            if (!b.failed || bridges[b.id] || ++age[b.id] <= 2) continue;
+            if (bridgeCapital >= capital) {
+              bridgeCapital -= capital;
+              bridges[b.id] = true;
+              opened.push(b.id);
+            }
+          }
+          // Share spare underwriting capacity across constrained payroll lines.
+          const supply = offers.map((offer, i) => (bridges[i] ? 1 : offer));
+          const spare = supply.reduce((a, v) => a + Math.floor(1500 * Math.max(0, v - 0.8)), 0);
+          const diverted = shareCapacity(
+            supply.map((v) => Math.floor((1 - v) * 1000)),
+            spare,
+          );
+          offers = supply.map((v, i) => v + diverted[i] / 1000);
+          resolution = { bridgeCapital, bridges: bridges.slice(), opened, diverted, offers };
+        }
         frame = {
+          ...resolution,
           price,
           rate,
           affordable,
@@ -3336,7 +3480,7 @@
             principal: loans.reduce((a, l) => a + l.principal, 0) / 100,
           })),
         };
-        return banks.map((b) => (feedback ? b.offer : 1));
+        return offers.map((v) => (feedback ? v : 1));
       }
       const run = simulateCycle(
         {
@@ -3350,7 +3494,7 @@
           spending,
           lag: true,
         },
-        { open, rent, snapshot: () => frame },
+        { open, rent, recovery, snapshot: () => frame },
       );
       run.config = structuredClone(config);
       const last = run.frames.at(-1).finance;
@@ -6038,7 +6182,7 @@
       show(cycleSettings);
     }
     const networkExample = {"version": "network-1", "quarters": 64, "seed": 7, "capital": 8, "ltv": 90, "momentum": 82, "exposure": 5, "backstop": 0, "policy": true, "feedback": true, "spending": 95, "rent": 800, "liquidation": 80};
-    let networkConfig = networkExample;
+    let networkConfig = {...networkExample,recovery:false};
     function openNetwork() {
       dialog(
         "Financial network",
@@ -6056,7 +6200,7 @@
 <div id="nRead"></div></div>
     <div class="cBox"><b class="cTag">REPLAY THE ECONOMY</b>
     <form id="nForm"><div id="nFields"></div><button class="primary">Run network</button> <button type="button" id="nReset">Reset</button></form>
-    <details><summary>What drives failure?</summary><p>Underwater loans can default under payment and employment stress. Losses eat into capital, lenders cut credit and firms may lose their leases. Failed lenders never reopen. Each bank holds a junior claim on its predecessor. An arrow shows a loss passed to the next creditor. Capital and losses use normalized units, separate from payroll dollars.</p></details></div></div></section>`,
+    <details><summary>What drives failure?</summary><p>Underwater loans can default under payment and employment stress. Losses eat into capital, lenders cut credit and firms may lose their leases. Failed lenders never reopen. Optional bridge lenders use a separate capital pool for payroll. Housing credit remains impaired. Each bank holds a junior claim on its predecessor. An arrow shows a loss passed to the next creditor. Capital and losses use normalized units, separate from payroll dollars.</p></details></div></div></section>`,
       );
       const fields = {
         seed: ["Seed", 0, 4294967295],
@@ -6071,6 +6215,7 @@
         quarters: ["Quarters", 12, 160],
         policy: ["Adaptive interest rate"],
         feedback: ["Bank limits affect payroll"],
+        recovery: ["Backup lenders and new firms"],
       };
       for (const [k, [name, min, max]] of Object.entries(fields)) {
         const label = element("label", name),
@@ -6153,6 +6298,7 @@
           d.append(element("b", value));
           box.append(d);
         }
+        if(a.bridges) line("Bridge lenders · payroll capacity",a.bridges.filter(Boolean).length+" · "+Math.round(a.offers.reduce((s,v)=>s+v,0)*25)+"%");
         line("Home index · rate", a.price.toFixed(1) + " · " + a.rate.toFixed(2) + "%");
         line("Defaults · credit capacity", a.defaults + " · " + Math.round(a.capacity * 100) + "%");
         for (const e of a.cascade)
@@ -6174,12 +6320,13 @@
         line("Borrower", "Payroll credit ceiling / jobs");
         f.firms.forEach((firm, i) =>
           line(
-            firm.id + " · bank " + (i + 1),
+            firm.id + (firm.generation ? " · successor " + firm.generation : "") + (a.bridges?.[i] ? " · bridge " : " · bank ") + (i + 1),
             firm.closed ? "Lease ended Q" + firm.closed : "$" + fmt(firm.limit) + " / " + firm.jobs,
           ),
         );
       }
       function show(config) {
+        config={recovery:false,...config};
         run = runNetwork(config);
         networkConfig = config;
         for (const [k, v] of Object.entries(config))
@@ -6212,5 +6359,151 @@
       $("nReset").onclick = () => show(networkExample);
       show(networkConfig);
     }
+    const capacityExample = {"version": "capacity-1", "ticks": 30, "reserve": 35, "repair": 2, "sites": [{"name": "Harbour depot", "capacity": 95, "arrivals": 74, "endurance": 530}, {"name": "Rail terminal", "capacity": 80, "arrivals": 72, "endurance": 360}, {"name": "Airport hub", "capacity": 60, "arrivals": 54, "endurance": 430}]};
+    let lastCapacity = capacityExample;
+    $("capacityOpen").onclick = () => {
+      dialog(
+        "Capacity lab",
+        `<section id="cycles">
+    <div class="cRow"><b class="cTag">WORKLOAD · DOWNTIME · RECOVERY</b><button id="capSave">Export run</button></div>
+    <p>What happens when several sites need maintenance at once? Each step brings new work. A shared backup handles overflow, and unfinished work waits.</p>
+    <div id="capPresets" class="cRow"></div>
+    <div class="cGrid"><div class="cBox"><h3 id="capTotal"></h3>
+    <div class="cRow">Waiting at the end of each step</div><div id="capGraph"></div>
+    <label>Inspect step<input id="capTime" type="range" min="1"></label>
+    <div id="capRead"></div><p id="capCompare"></p></div>
+    <div class="cBox"><form id="capForm"><div id="capOptions"></div>
+    <label>Change site<select id="capSite"></select></label><div id="capFields"></div>
+    <button class="primary">Run simulation</button></form>
+    <p>Endurance counts work units before maintenance. The repair time is the number of full steps offline. Backup is shared in proportion to waiting work.</p></div></div></section>`,
+      );
+      let run, draft;
+      function fields(place, model, defs) {
+        $(place).replaceChildren();
+        for (const [k, name, min, max] of defs) {
+          const label = element("label", name),
+            input = document.createElement("input");
+          Object.assign(input, {
+            id: "cap_" + k,
+            required: true,
+            value: model[k],
+            type: "number",
+            min,
+            max,
+          });
+          input.oninput = () => {
+            if (input.validity.valid) model[k] = input.valueAsNumber;
+          };
+          label.append(input);
+          $(place).append(label);
+        }
+      }
+      function site() {
+        fields("capFields", draft.sites[+$("capSite").value], [
+          ["arrivals", "New work / step", 0, 10000],
+          ["capacity", "Capacity / step", 1, 10000],
+          ["endurance", "Endurance", 1, 1000000],
+        ]);
+      }
+      function inspect() {
+        const f = run.frames[+$("capTime").value - 1];
+        $("capRead").replaceChildren(
+          element(
+            "h3",
+            "Step " + f.tick + " · " + f.completed + " completed · " + f.waiting + " waiting",
+          ),
+        );
+        for (const n of f.sites) {
+          const d = element("div", n.name + (n.down ? " · offline" : ""));
+          d.className = "cLine";
+          d.append(
+            element("b", n.local + " local · " + n.backup + " backup · " + n.queue + " waiting"),
+          );
+          $("capRead").append(d);
+        }
+      }
+      function show(c) {
+        run = runCapacity(c);
+        lastCapacity = run.config;
+        draft = structuredClone(c);
+        fields("capOptions", draft, [
+          ["ticks", "Steps", 1, 365],
+          ["reserve", "Shared backup / step", 0, 100000],
+          ["repair", "Repair time", 1, 60],
+        ]);
+        $("capSite").replaceChildren(...draft.sites.map((n, i) => new Option(n.name, i)));
+        site();
+        $("capTime").max = c.ticks;
+        $("capTime").value = run.frames.find((f) => f.waiting === run.ends.peak).tick;
+        $("capTotal").textContent =
+          fmt(run.ends.completed) + " completed · " + run.ends.outages + " outages";
+        $("capCompare").textContent =
+          "Final backlog " +
+          fmt(run.ends.waiting) +
+          " · without backup " +
+          fmt(runCapacity({ ...c, reserve: 0 }).ends.waiting);
+        $("capGraph").innerHTML =
+          '<svg viewBox="0 0 540 150" aria-label="Queue size by step">' +
+          run.frames
+            .map((f, i) => {
+              const h = (f.waiting * 140) / Math.max(1, run.ends.peak);
+              return (
+                '<rect fill="#63e0c1" x="' +
+                (i * 540) / c.ticks +
+                '" y="' +
+                (145 - h) +
+                '" width="' +
+                500 / c.ticks +
+                '" height="' +
+                h +
+                '"/>'
+              );
+            })
+            .join("") +
+          "</svg>";
+        inspect();
+      }
+      $("capTime").oninput = inspect;
+      $("capSite").onchange = site;
+      $("capSave").onclick = () => download(run, "SimStack-capacity.json");
+      $("capForm").onsubmit = (e) => {
+        e.preventDefault();
+        show(draft);
+      };
+      for (const [title, c] of [
+        ["Freight hubs", capacityExample],
+        [
+          "Compute clusters",
+          {
+            ...capacityExample,
+            repair: 1,
+            reserve: 50,
+            sites: ["Training", "Inference", "Batch"].map((name, i) => ({
+              name,
+              arrivals: 100 + i * 30,
+              capacity: 150,
+              endurance: 900 + i * 50,
+            })),
+          },
+        ],
+        [
+          "Repair crews",
+          {
+            ...capacityExample,
+            reserve: 2,
+            repair: 3,
+            sites: ["North", "South"].map((name, i) => ({
+              name,
+              arrivals: 5 + i,
+              capacity: 8,
+              endurance: 40,
+            })),
+          },
+        ],
+      ]) {
+        $("capPresets").append(button(title, "Load " + title, () => show(c)));
+      }
+      show(lastCapacity);
+    };
   </script>
 </html>
