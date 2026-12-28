@@ -3363,6 +3363,50 @@
       };
       return run;
     }
+    // Observe completed network runs. Never feed classifications into the economy.
+    function diagnoseNetwork({ frames }) {
+      let episode = null;
+      for (let i = 0; i < frames.length - 1 && !episode; i++) {
+        const peak = frames[i],
+          p = peak.finance.price;
+        if (
+          p < 108 ||
+          peak.output <= 0 ||
+          p < (frames[i - 1]?.finance.price ?? 90) ||
+          p <= frames[i + 1].finance.price
+        )
+          continue;
+        let losses = null,
+          fall = null,
+          failure = null,
+          credit = null;
+        for (const f of frames.slice(i + 1, i + 9)) {
+          const a = f.finance;
+          if (a.price > p) break;
+          if (a.loss > 0 && a.defaults > 0) losses ??= f.quarter;
+          if (a.price <= p * 0.8) fall ??= f.quarter;
+          if (losses && a.cascade.some((e) => e.wave === 0 && a.banks[e.bank].loss > 0))
+            failure ??= f.quarter;
+          if (failure && a.capacity <= 0.65 && a.capacity < peak.finance.capacity) credit ??= f.quarter;
+          if (!credit || !fall) continue;
+          const hit = frames.find(
+            (r) => r.quarter >= f.quarter && r.quarter <= credit + 4 && r.output <= peak.output * 0.9,
+          );
+          if (hit) {
+            episode = { peak: peak.quarter, losses, fall, failure, credit, confirmed: hit.quarter };
+            break;
+          }
+        }
+      }
+      return {
+        episode,
+        failures: frames.at(-1).finance.failures,
+        secondary: frames.reduce((n, f) => n + f.finance.cascade.filter((e) => e.wave > 0).length, 0),
+        closures: frames.at(-1).firms.filter((f) => f.closed).length,
+        minimum: Math.min(...frames.map((f) => f.output)),
+        final: frames.at(-1).output,
+      };
+    }
     // END EMBEDDED ENGINE
     function model(name, unit, steps, metric, states, rules, runs = 100) {
       return {
@@ -6004,7 +6048,12 @@
     <div class="cGrid"><div class="cBox">
     <div class="cRow"><b style="color:#94b9ff">Housing index</b><b style="color:#ffc981">Credit capacity %</b><b style="color:var(--mint)">Output % of maximum</b></div>
     <div id="nPlot"></div><label>Inspect quarter<input type="range" min="1" id="nTime"></label>
-    <div id="nEvents" class="cRow"></div><div id="nRead"></div></div>
+    <div id="nEvents" class="cRow"></div><details open><summary>Stress test · same opening economy</summary>
+<p id="nDiagnosis"></p><label>Compare with<select id="nCompare">
+<option value="feedback">Protect payroll credit</option><option value="claims">Remove interbank claims</option><option value="policy">Hold rates at 3%</option><option value="funding">Replace lost funding</option></select></label>
+<div id="nMatch"></div>
+<p>Sequence requires a housing boom and bust, mortgage losses, a new bank failure, credit capacity at or below 65% and at least a 10% output decline. Timing alone cannot establish causation.</p></details>
+<div id="nRead"></div></div>
     <div class="cBox"><b class="cTag">REPLAY THE ECONOMY</b>
     <form id="nForm"><div id="nFields"></div><button class="primary">Run network</button> <button type="button" id="nReset">Reset</button></form>
     <details><summary>What drives failure?</summary><p>Underwater loans can default under payment and employment stress. Losses eat into capital, lenders cut credit and firms may lose their leases. Failed lenders never reopen. Each bank holds a junior claim on its predecessor. An arrow shows a loss passed to the next creditor. Capital and losses use normalized units, separate from payroll dollars.</p></details></div></div></section>`,
@@ -6033,6 +6082,22 @@
         $("nFields").append(label);
       }
       let run;
+      let alternate;
+      function compareNetwork() {
+        const changes = {
+          feedback: {feedback: false}, claims: {exposure: 0},
+          policy: {policy: false}, funding: {backstop: 100}
+        };
+        alternate = runNetwork({...run.config, ...changes[$("nCompare").value]});
+        const describe = (result) => {
+          const {episode, secondary} = diagnoseNetwork(result);
+          return (episode ? "Peak Q" + episode.peak + " · sequence confirmed Q" + episode.confirmed
+            : "No qualifying sequence") + " · " + secondary + " secondary failures";
+        };
+        $("nDiagnosis").textContent = "Full run — " + describe(run) + ". Comparison — " + describe(alternate) + ".";
+        inspect();
+      }
+      $("nCompare").onchange = compareNetwork;
       function inspect() {
         const j = +$("nTime").value - 1,
           f = run.frames[j],
@@ -6072,6 +6137,9 @@
           '<path stroke="white" d="M' +
           x(j) +
           ' 6v182"/></svg>';
+        const other = alternate.frames[j];
+        $("nMatch").textContent = "Q" + f.quarter + " · production " + f.output + " vs " +
+          other.output + " · failed banks " + a.failures + " vs " + other.finance.failures;
         const box = $("nRead");
         box.replaceChildren(
           element(
@@ -6127,7 +6195,7 @@
             }),
           ),
         );
-        inspect();
+        compareNetwork();
       }
       $("nTime").oninput = inspect;
       $("nForm").onsubmit = (e) => {
