@@ -11,6 +11,51 @@ from playwright.sync_api import sync_playwright
 import launch
 
 
+def graph_editor(page):
+    page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    page.click("#graphOpen")
+    page.click("#gRun")
+    assert "fruit  24" in page.locator('[data-id="farm"]').text_content()
+    assert "120 → 0" in page.inner_text("#gHistory")
+    page.locator("#gTime").press("Home")
+    assert "Opening" in page.inner_text("#gTick")
+    assert "120 → 120" in page.inner_text("#gHistory")
+    page.set_viewport_size({"width":390,"height":844})
+    assert page.locator("#modal").evaluate("m => m.scrollWidth <= m.clientWidth + 1")
+    page.set_viewport_size({"width":1440,"height":1080})
+    page.click("#gReach")
+    page.click("#gRun")
+    assert "members  44" in page.locator('[data-id="community"]').text_content()
+    page.click("#gBlank")
+    page.click("#gAdd")
+    page.click('[data-id="node1"]')
+    page.click("#gLink")
+    page.click('[data-id="node2"]')
+    page.fill("#gAmount", "3")
+    page.get_by_role("button",name="Save rule",exact=True).click()
+    page.fill("#gSteps","2")
+    page.click("#gRun")
+    assert "units  6" in page.locator('[data-id="node2"]').text_content()
+    node=page.locator('[data-id="node1"]')
+    pos=node.bounding_box()
+    page.mouse.move(pos["x"]+24,pos["y"]+20)
+    page.mouse.down()
+    page.mouse.move(pos["x"]+65,pos["y"]+65,steps=5)
+    page.mouse.up()
+    assert node.bounding_box()["x"] > pos["x"]+25
+    with page.expect_download() as saved:
+        page.click("#gSave")
+    page.click("#gBlank")
+    page.set_input_files("#gFile", saved.value.path())
+    page.wait_for_selector('[data-id="node2"]')
+    page.get_by_role("button",name="Edit rule 1",exact=True).click()
+    page.get_by_role("button",name="Delete rule",exact=True).click()
+    assert not page.locator(".gRule").count()
+    page.click("#gUndo")
+    assert page.locator(".gRule").count()==1
+    page.click("#close")
+
+
 def financial_network(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
     page.click("#capacityOpen")
@@ -451,6 +496,7 @@ if __name__ == "__main__":
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.set_default_timeout(5000)
+        graph_editor(page)
         financial_network(page)
         business_cycles(page)
         economy(page)

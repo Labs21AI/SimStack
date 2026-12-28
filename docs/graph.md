@@ -19,3 +19,9 @@ Use runGraph(config) and validateGraph(config) from core/index.mjs, or request w
 In the water example, the town takes up to seven units per step. The orchard receives five while the reservoir opens with at least 30. It produces three fruit and consumes five water whenever it opens with five water. After 12 steps, the town has 80 water and the orchard has produced 24 fruit. Production and consumption are independent rules. For coupled production requiring several inputs, this version does not provide atomic recipes.
 
 The engine is deterministic. No code is evaluated from a model. It provides neither physical units nor calibration. Use a consistent unit for each transferred attribute.
+
+## Visual editor
+
+Open builder/SimStack.html locally and choose **World graph**. Select Water or Audience, or start blank. Drag entities or move a focused entity with the arrow keys. If two overlap, use the entity selector. Select a source, press Connect and choose a destination. Save the rule. Self-directed increases and decreases appear in the rule list. Transfers require a shared attribute. Save entity changes before switching selections. Remove dependent rules before deleting an attribute.
+
+Run the simulation. Scrub from opening values to the final step and click an entity to inspect its history. Each chart has its own scale. The canvas shows the first two attributes and the history lists all of them. Export recomputes the saved model and downloads a JSON run. Import accepts a model or run and reads only the configuration. Undo restores up to 30 graph changes within a session. Reloading the page clears local edits.
