@@ -1064,6 +1064,16 @@
     #gResults tr>:first-child{text-align:left}
     #gStatus{font-size:13px;color:var(--mint);margin:10px 0}
     @media(max-width:530px){#gCanvas{height:400px}#gCanvas .gNode{font-size:11px}}
+    #cycles .tControls{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:10px}
+    #tCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:8px;margin:10px 0}
+    #tCards>div{display:grid;gap:4px;padding:10px;background:#141e24;border-radius:9px;border-top:3px solid;color:#dfeef0;font-size:13px;overflow-wrap:anywhere}
+    #tCards strong{font:600 23px monospace}
+    #tCards span,#tSummary,#tChanges span{color:#a7bac9;font-size:12px}
+    #tNotice{color:var(--mint);font-size:13px}
+    #tChanges>div{border-top:1px solid var(--line);padding-top:12px}
+    #tChanges>div>div{display:grid;align-items:center;grid-template-columns:1fr minmax(65px,1fr) auto;gap:6px;margin:7px 0 14px}
+    #tChanges input,#tChanges select,.tControls>*{min-width:0}
+    #tSummary{overflow-wrap:anywhere}
   </style>
   <header>
     <div class="brand">
@@ -1093,7 +1103,7 @@
       ><button id="audience">◎ &nbsp; Social reach</button><button id="popButton">People</button
       ><button id="expert">ƒ &nbsp; Advanced</button> <button id="describe">✦ Describe</button>
       <button id="experiment">Experiments</button>
-      <button id="graphOpen">World graph</button><button id="capacityOpen">Capacity lab</button><button id="economy">Economy</button>
+      <button id="graphOpen">World graph</button><button id="timelineOpen">Timelines</button><button id="capacityOpen">Capacity lab</button><button id="economy">Economy</button>
       <button id="chat">✦ Build with AI</button>
     </div>
     <section id="population" hidden>
@@ -3778,14 +3788,15 @@
 
     // A controller sees the opening balance and its own last settled action.
     // Estimate everything else affecting the balance, including other agents.
-    function graphController(rule, index, frames, mode) {
+    function graphController(rule, index, frames, mode, prior) {
       const sign = rule.kind === "decrease" ? -1 : 1;
       return {
         id: "goal" + index,
+        memory: prior ? { opening: prior.opening, forecast: prior.forecast } : null,
         decide({ state, memory }) {
           const opening = state[rule.to][rule.attribute];
           const observed = memory
-            ? opening - memory.opening - sign * frames.at(-1).events[index].moved
+            ? opening - memory.opening - sign * (frames.at(-1)?.events[index] ?? prior).moved
             : null;
           const weight = rule.goal.memory / 100;
           const forecast =
@@ -3806,14 +3817,16 @@
     function runGraph(config) {
       return simulateGraph(config, "adaptive");
     }
-    function simulateGraph(config, mode) {
+    // Only the suffix is executed when resuming an internally generated frame.
+    // The frame carries settled amounts as well as each agent's forecast.
+    function simulateGraph(config, mode, checkpoint) {
       validateGraph(config);
       const initial = Object.fromEntries(config.entities.map((e) => [e.id, e.attributes]));
       const frames = [];
       const goals = config.rules.flatMap((r, i) => (r.goal ? [i] : []));
       const { state } = runAgents({
-        initial,
-        steps: config.steps,
+        initial: checkpoint?.state ?? initial,
+        steps: config.steps - (checkpoint?.tick ?? 0),
         capture: false,
         agents: [
           {
@@ -3822,7 +3835,7 @@
               action: config.rules.map((r) => state[r.from][r.watch] >= r.minimum),
             }),
           },
-          ...goals.map((i) => graphController(config.rules[i], i, frames, mode)),
+          ...goals.map((i) => graphController(config.rules[i], i, frames, mode, checkpoint?.events[i])),
         ],
         settle({ state, actions, tick }) {
           // Reserve debits against opening quantities. No credit can be reused this step.
@@ -3850,7 +3863,7 @@
             const r = config.rules[i];
             events[i].gap = Math.abs(state[r.to][r.attribute] - r.goal.target);
           }
-          frames.push({ tick, state, events });
+          frames.push({ tick: tick + (checkpoint?.tick ?? 0), state, events });
           return state;
         },
       });
@@ -3890,6 +3903,106 @@
       if (!config.rules.some((r) => r.goal)) throw Error("Add a goal to at least one rule.");
       const run = (mode) => simulateGraph(config, mode).ends.agents;
       return { fixed: run("fixed"), reactive: run("reactive"), adaptive: run("adaptive") };
+    }
+
+    function timelineFields(graph) {
+      return graph.rules.flatMap((r, rule) =>
+        ["amount", "minimum", ...(r.goal ? ["target", "memory"] : [])].map((field) => ({
+          rule,
+          field,
+          value: (field === "target" || field === "memory" ? r.goal : r)[field],
+        })),
+      );
+    }
+    function prepareTimelines(spec) {
+      const exact = (obj, keys) =>
+        obj &&
+        typeof obj === "object" &&
+        !Array.isArray(obj) &&
+        Object.keys(obj).length === keys.length &&
+        keys.every((k) => Object.hasOwn(obj, k));
+      if (
+        !exact(spec, ["version", "graph", "fork", "metric", "branches"]) ||
+        spec.version !== "timelines-1"
+      )
+        throw Error("Expected timelines-1.");
+      const { graph, fork, metric, branches } = spec;
+      validateGraph(graph);
+      if (!Number.isInteger(fork) || fork < 0 || fork >= graph.steps)
+        throw Error("Fork after an opening or completed step with at least one step left.");
+      const metrics = graph.entities.flatMap((e) =>
+        Object.keys(e.attributes).map((k) => e.id + "." + k),
+      );
+      if (!metrics.includes(metric)) throw Error("Choose an existing entity attribute.");
+      if (!Array.isArray(branches) || !branches.length || branches.length > 3)
+        throw Error("Choose one to three alternatives.");
+      const names = new Set(["baseline"]),
+        fields = timelineFields(graph);
+      function revise(changes) {
+        const copy = structuredClone(graph),
+          seen = new Set();
+        for (const change of changes) {
+          if (!exact(change, ["rule", "field", "value"]))
+            throw Error("Expected a rule, field and value.");
+          const { rule, field, value } = change;
+          const slot = fields.find((x) => x.rule === rule && x.field === field);
+          if (!slot || seen.has(slot)) throw Error("Choose distinct, existing rule settings.");
+          seen.add(slot);
+          const r = copy.rules[rule];
+          (field === "memory" || field === "target" ? r.goal : r)[field] = value;
+        }
+        validateGraph(copy);
+        return copy;
+      }
+      for (const b of branches) {
+        if (
+          !exact(b, ["name", "changes"]) ||
+          typeof b.name !== "string" ||
+          !b.name.trim() ||
+          b.name.length > 40 ||
+          names.has(b.name.trim().toLowerCase())
+        )
+          throw Error("Give each timeline a unique name, up to 40 characters.");
+        names.add(b.name.trim().toLowerCase());
+        if (!Array.isArray(b.changes) || !b.changes.length || b.changes.length > 6)
+          throw Error("Choose one to six changes per timeline.");
+        revise(b.changes);
+      }
+      const base = runGraph(graph);
+      const [id, key] = metric.split(".");
+      const read = (f) => f.state[id][key];
+      const series = [
+        graph.entities.find((e) => e.id === id).attributes[key],
+        ...base.frames.map(read),
+      ];
+      const checkpoint = base.frames[fork - 1];
+      function play(changes) {
+        const alt = simulateGraph(revise(changes), "adaptive", checkpoint);
+        return [...series.slice(0, fork + 1), ...alt.frames.map(read)];
+      }
+      return { series, play };
+    }
+    function runTimelines(spec) {
+      const { series, play } = prepareTimelines(spec);
+      const { fork, metric, branches } = spec;
+      const paths = [
+        { name: "Baseline", values: series },
+        ...branches.map((b) => ({ name: b.name, values: play(b.changes) })),
+      ];
+      const ends = {
+        fork,
+        metric,
+        paths: paths.map(({ name, values }) => {
+          const first = values.findIndex((v, i) => v !== series[i]);
+          return {
+            name,
+            final: values.at(-1),
+            delta: values.at(-1) - series.at(-1),
+            firstDifference: first < 0 ? null : first,
+          };
+        }),
+      };
+      return { config: structuredClone(spec), paths, ends };
     }
     // END EMBEDDED ENGINE
     function model(name, unit, steps, metric, states, rules, runs = 100) {
@@ -6951,7 +7064,7 @@
      <div class="cGrid"><div class="cBox">
      <div class="cRow"><button id="gAdd">+ Entity</button><button id="gLink">Connect</button><button id="gUndo">Undo</button><b id="gHint"></b></div>
      <div id="gCanvas" aria-label="Entity map"></div>
-     <div class="cRow"><label>Steps <input type="number" id="gSteps" min="1" max="365" required></label><button class="primary" id="gRun">Run simulation</button><b id="gTick"></b></div>
+     <div class="cRow"><label>Steps <input type="number" id="gSteps" min="1" max="365" required></label><button class="primary" id="gRun">Run simulation</button><button id="gFork">Branch here</button><b id="gTick"></b></div>
      <input id="gTime" type="range" min="0" aria-label="Inspect graph step">
      <div id="gStatus" role="status"></div>
      <div id="gAgentPanel" hidden>
@@ -7418,6 +7531,14 @@
         }
       }
       $("gRun").onclick = executeGraph;
+      $("gFork").onclick=()=>{
+        const fork=+$("gTime").value;
+        if(!c.rules.length)return status("Add a rule before branching.");
+        if(fork>=c.steps)return status("Move the slider back at least one step to leave room for changes.");
+        const rule=c.rules[0];
+        openTimelines({version:"timelines-1",graph:c,fork,metric:rule.to+"."+rule.attribute,
+          branches:[{name:"Alternate 1",changes:[{rule:0,field:"amount",value:rule.amount}]}]});
+      };
       $("gSave").onclick = () => {
         if (executeGraph()) download(run, "SimStack-graph.json");
       };
@@ -7442,5 +7563,284 @@
       const host = $("gCanvas");
       observer.observe(host);
     };
+    const timelineExample = {"version": "timelines-1", "graph": {"version": "graph-1", "steps": 12, "entities": [{"id": "lake", "name": "Reservoir", "x": 4, "y": 48, "attributes": {"water": 120}}, {"id": "town", "name": "Town", "x": 92, "y": 9, "attributes": {"water": 0}}, {"id": "farm", "name": "Orchard", "x": 92, "y": 88, "attributes": {"water": 0, "fruit": 0}}], "rules": [{"from": "lake", "to": "town", "kind": "transfer", "attribute": "water", "amount": 7, "watch": "water", "minimum": 1}, {"from": "lake", "to": "farm", "kind": "transfer", "attribute": "water", "amount": 5, "watch": "water", "minimum": 30}, {"from": "farm", "to": "farm", "kind": "increase", "attribute": "fruit", "amount": 3, "watch": "water", "minimum": 5}, {"from": "farm", "to": "farm", "kind": "decrease", "attribute": "water", "amount": 5, "watch": "water", "minimum": 5}]}, "fork": 4, "metric": "farm.fruit", "branches": [{"name": "Water conservation", "changes": [{"rule": 0, "field": "amount", "value": 4}]}, {"name": "Orchard upgrades", "changes": [{"rule": 0, "field": "amount", "value": 4}, {"rule": 1, "field": "minimum", "value": 15}, {"rule": 2, "field": "amount", "value": 4}]}]};
+    let lastTimelines = timelineExample;
+    $("timelineOpen").onclick = () => openTimelines(lastTimelines);
+    function openTimelines(input) {
+      dialog(
+        "Parallel timelines",
+        `<section id="cycles">
+     <div class="cRow"><b class="cTag">SAME HISTORY · DIFFERENT DECISIONS</b><button id="tDemo">Water example</button><button id="tBack">World graph</button><button id="tLoad">Import</button><input type="file" hidden id="tFile" accept=".json"><button id="tSave">Export comparison</button></div>
+     <div class="cGrid"><div class="cBox">
+     <div class="tControls"><label>Track outcome<select id="tMetric"></select></label><label>Fork after step<input type="number" min="0" id="tFork" required></label></div>
+     <div id="tReport">
+     <div id="tCards"></div>
+     <div id="tChart"></div>
+     <div class="cRow"><b class="cTag" id="tStep"></b><button id="tJump">Go to fork</button><button id="tEnd">End</button></div>
+     <input id="tCursor" aria-label="Inspect all timelines" type="range" min="0">
+     <p id="tSummary"></p>
+     </div>
+     <p id="tNotice" role="status"></p>
+     </div>
+     <div class="cBox"><b class="cTag">ALTERNATIVES</b>
+     <div class="cRow"><select id="tPick" aria-label="Edit alternative"></select><button id="tAdd">+ Timeline</button><button id="tDrop">Remove</button></div>
+     <label>Name<input id="tName" maxlength="40"></label><div id="tChanges"></div>
+     <div class="cRow"><button id="tMore">+ Change</button><button id="tRun" class="primary">Compare timelines</button></div>
+     <details><summary>How forks work</summary><p>Choose a completed step or zero for the opening. Every alternative starts from the same quantities and agent memory. Changes apply on the next step and persist. Each alternative starts from baseline rules. Export before leaving to keep your comparison.</p></details>
+     </div></div></section>`,
+      );
+      let draft, active, report;
+      const colors = ["#b5c3da", "#62dfbd", "#feb96b", "#b496ff"];
+      const signed = (n) => (n > 0 ? "+" : "") + fmt(n);
+      function notice(s) {
+        $("tNotice").textContent = s;
+      }
+      function dirty() {
+        report = null;
+        $("tReport").hidden = true;
+        $("tSave").disabled = true;
+        notice("Inputs changed. Compare timelines to update the results.");
+      }
+      function label(slot) {
+        const r = draft.graph.rules[slot.rule];
+        const name = (id) => draft.graph.entities.find((n) => n.id === id).name;
+        return (
+          slot.rule +
+          1 +
+          ". " + slot.field + " · " +
+          name(r.from) +
+          (r.to === r.from ? "" : " → " + name(r.to)) +
+          " · " +
+          r.kind +
+          " " +
+          r.attribute
+        );
+      }
+      function inspect() {
+        const step = +$("tCursor").value,
+          { graph, fork } = report.config;
+        const { paths } = report,
+          base = paths[0].values[step];
+        $("tStep").textContent =
+          "STEP " + step + " / " + graph.steps + (step <= fork ? " · SHARED HISTORY" : " · AFTER FORK");
+        $("tCards").replaceChildren();
+        const max = Math.max(1, ...paths.flatMap((p) => p.values));
+        const x = (i) => 65 + (520 * i) / graph.steps,
+          y = (n) => 203 - (170 * n) / max;
+        let svg =
+          '<svg role="img" aria-label="Timeline paths, dashed line marks the fork" viewBox="0 0 602 230">';
+        for (const v of [0, max / 2, max])
+          svg +=
+            '<text text-anchor="end" x="59" y="' +
+            (y(v) + 4) +
+            '">' +
+            Intl.NumberFormat("en", { notation: "compact",maximumFractionDigits:1 }).format(v) +
+            '</text><path stroke="#263740" d="M65 ' +
+            y(v) +
+            'h520"/>';
+        svg +=
+          '<rect fill="#a6c3eb" opacity=".05" x="65" y="25" width="' +
+          (x(fork) - 65) +
+          '" height="178"/><path d="M' +
+          x(fork) +
+          ' 24V203" stroke="#9cb2bd" stroke-dasharray="4 4"/><text x="' +
+          x(fork) +
+          '" y="16" text-anchor="middle">Fork ' +
+          fork +
+          '</text><text x="65" y="221">0</text><text x="585" y="221" text-anchor="end">' +
+          graph.steps +
+          "</text>";
+        paths.forEach((p, i) => {
+          const v = p.values[step],
+            end = report.ends.paths[i],
+            card = element("div");
+          card.style.borderTopColor = colors[i];
+          card.append(
+            element("b", p.name),
+            element("strong", fmt(v)),
+            element("span", i ? signed(v - base) + " vs base" : "Reference"),
+            element("small", "Final " + fmt(end.final) + (i ? " (" + signed(end.delta) + ")" : "")),
+          );
+          $("tCards").append(card);
+          svg +=
+            '<polyline fill="none" stroke-width="2.6" stroke="' +
+            colors[i] +
+            '" points="' +
+            p.values
+              .map((n, k) => x(k) + "," + y(n))
+              .slice(i ? fork : 0)
+              .join(" ") +
+            '"/>';
+        });
+        svg += '<path d="M' + x(step) + ' 26V203" stroke="white" opacity=".7"/>';
+        paths.forEach(
+          (p, i) =>
+            (svg +=
+              '<circle cx="' +
+              x(step) +
+              '" cy="' +
+              y(p.values[step]) +
+              '" fill="' +
+              colors[i] +
+              '" r="4"/>'),
+        );
+        $("tChart").innerHTML = svg + "</svg>";
+        $("tSummary").textContent = report.ends.paths
+          .slice(1)
+          .map(
+            (p) =>
+              p.name +
+              (p.firstDifference === null
+                ? " matches baseline throughout."
+                : " first differs at step " + p.firstDifference + "."),
+          )
+          .join(" ");
+      }
+      function compare() {
+        try {
+          report = runTimelines(draft);
+          lastTimelines = report.config;
+          $("tReport").hidden = false;
+          $("tSave").disabled = false;
+          $("tCursor").max = draft.graph.steps;
+          $("tCursor").value = draft.graph.steps;
+          notice("");
+          inspect();
+        } catch (e) {
+          dirty();
+          notice(e.message);
+        }
+      }
+      function edit() {
+        const b = draft.branches[active],
+          fields = timelineFields(draft.graph);
+        $("tPick").replaceChildren(...draft.branches.map((n, i) => new Option(n.name, i)));
+        $("tPick").value = active;
+        $("tName").value = b.name;
+        $("tAdd").disabled = draft.branches.length === 3;
+        $("tDrop").disabled = draft.branches.length === 1;
+        const used = (f) => b.changes.some((v) => v.rule === f.rule && v.field === f.field);
+        const next = fields.find((f) => !used(f));
+        $("tMore").disabled = !next || b.changes.length >= 6;
+        $("tMore").onclick = () => {
+          b.changes.push({ ...next });
+          dirty();
+          edit();
+        };
+        $("tChanges").replaceChildren();
+        b.changes.forEach((change, i) => {
+          const wrap = element("div"),
+            select = element("select"),
+            value = element("input"),
+            line = element("div");
+          const index = fields.findIndex((s) => s.rule === change.rule && s.field === change.field);
+          select.setAttribute("aria-label", "Setting " + (i + 1));
+          fields.forEach((s, j) => {
+            if (!used(s) || index === j) select.add(new Option(label(s), j));
+          });
+          select.value = index;
+          select.onchange = () => {
+            b.changes[i] = { ...fields[+select.value] };
+            dirty();
+            edit();
+          };
+          Object.assign(value, {
+            type: "number",
+            min: 0,
+            max: { memory: 100, target: 1e7, amount: 1e5, minimum: 1e9 }[change.field],
+            required: true,
+            value: change.value,
+          });
+          value.setAttribute("aria-label", "New value " + (i + 1));
+          value.oninput = () => {
+            change.value = value.valueAsNumber;
+            dirty();
+          };
+          const remove = button("×", "Remove change " + (i + 1), () => {
+            b.changes.splice(i, 1);
+            dirty();
+            edit();
+          });
+          remove.disabled = b.changes.length === 1;
+          line.append(element("span", "Base " + fmt(fields[index].value) + " →"), value, remove);
+          wrap.append(select, line);
+          $("tChanges").append(wrap);
+        });
+      }
+      function loadSpec(spec) {
+        draft = structuredClone(spec);
+        active = 0;
+        $("tMetric").replaceChildren(
+          ...draft.graph.entities.flatMap((e) =>
+            Object.keys(e.attributes).map((k) => new Option(e.name + " · " + k, e.id + "." + k)),
+          ),
+        );
+        $("tMetric").value = draft.metric;
+        $("tFork").max = draft.graph.steps - 1;
+        $("tFork").value = draft.fork;
+        edit();
+        compare();
+      }
+      $("tMetric").onchange = () => {
+        draft.metric = $("tMetric").value;
+        compare();
+      };
+      $("tFork").oninput = () => {
+        draft.fork = $("tFork").valueAsNumber;
+        dirty();
+      };
+      $("tName").oninput = () => {
+        draft.branches[active].name = $("tName").value;
+        $("tPick").options[active].text = $("tName").value;
+        dirty();
+      };
+      $("tPick").onchange = () => {
+        active = +$("tPick").value;
+        edit();
+      };
+      $("tAdd").onclick = () => {
+        let n = 1;
+        while (draft.branches.some((b) => b.name === "Alternate " + n)) n++;
+        draft.branches.push({ name: "Alternate " + n, changes: [timelineFields(draft.graph)[0]] });
+        active = draft.branches.length - 1;
+        dirty();
+        edit();
+      };
+      $("tDrop").onclick = () => {
+        draft.branches.splice(active, 1);
+        active = 0;
+        dirty();
+        edit();
+      };
+      $("tCursor").oninput = inspect;
+      $("tJump").onclick = () => {
+        $("tCursor").value = report.config.fork;
+        inspect();
+      };
+      $("tEnd").onclick = () => {
+        $("tCursor").value = report.config.graph.steps;
+        inspect();
+      };
+      $("tRun").onclick = compare;
+      $("tSave").onclick = () => download(report, "SimStack-timelines.json");
+      $("tBack").onclick = () => $("graphOpen").click();
+      $("tDemo").onclick = () => loadSpec(timelineExample);
+      $("tLoad").onclick = () => $("tFile").click();
+      $("tFile").onchange = async () => {
+        const file = $("tFile").files[0];
+        if (!file) return;
+        try {
+          if (file.size > 16000000) throw Error("Choose a file below 16 MB.");
+          const raw = JSON.parse(await file.text()),
+            spec = raw.config ?? raw;
+          runTimelines(spec);
+          loadSpec(spec);
+        } catch (e) {
+          notice("Import failed. " + e.message);
+        }
+        $("tFile").value = "";
+      };
+      loadSpec(input);
+    }
   </script>
 </html>

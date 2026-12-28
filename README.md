@@ -38,6 +38,9 @@ flowchart TD
 
 ### Try a simulation
 
+Choose **Timelines** to [compare alternate futures](docs/timelines.md) side by side, or choose **Branch here** at a step in World graph.
+
+
 Open [builder/SimStack.html](builder/SimStack.html) locally and choose **World graph**. Try Water or Audience, drag the entities, connect a pair and save a rule. Run the model and scrub through the results. No API key is required.
 
 Try **World graph → Resupply → Compare policies**. Inspect how two agents share supplies, then switch to **Bursts** to see when memory hurts. [Replay the three experiments](docs/adaptive-agents.md#reproduce-the-comparison).

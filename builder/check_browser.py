@@ -11,6 +11,42 @@ from playwright.sync_api import sync_playwright
 import launch
 
 
+def timelines(page):
+    page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    page.click("#timelineOpen")
+    assert "+17" in page.inner_text("#tCards")
+    page.click("#tJump")
+    assert "SHARED HISTORY" in page.inner_text("#tStep")
+    assert len(set(page.locator("#tCards strong").all_inner_texts())) == 1
+    page.click("#tEnd")
+    page.click("#tAdd")
+    page.fill("#tName","Less water")
+    page.get_by_label("New value 1",exact=True).fill("2")
+    assert not page.is_visible("#tCards")
+    page.click("#tRun")
+    assert page.locator("#tCards strong").count()==4
+    with page.expect_download() as saved:
+        page.click("#tSave")
+    page.click("#tDemo")
+    page.set_input_files("#tFile",saved.value.path())
+    page.wait_for_selector("#tCards:has-text('Less water')")
+    page.select_option("#tMetric","town.water")
+    assert page.locator("#tCards strong").first.inner_text()=="80"
+    page.set_viewport_size({"width":390,"height":844})
+    assert page.locator("#modal").evaluate("m=>m.scrollWidth<=m.clientWidth+1")
+    page.set_viewport_size({"width":1440,"height":1080})
+    page.click("#tBack")
+    page.click("#gSupply")
+    page.click("#gRun")
+    page.locator("#gTime").press("ArrowLeft")
+    page.click("#gFork")
+    assert page.input_value("#tFork")=="23"
+    page.click("#close")
+    page.click("#graphOpen")
+    page.click("#gWater")
+    page.click("#close")
+
+
 def graph_editor(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
     page.click("#graphOpen")
@@ -532,6 +568,7 @@ if __name__ == "__main__":
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.set_default_timeout(5000)
+        timelines(page)
         graph_editor(page)
         financial_network(page)
         business_cycles(page)
