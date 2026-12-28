@@ -17,7 +17,7 @@ test(
     try {
       await client.connect(transport);
       const { tools } = await client.listTools();
-      assert.equal(tools.length, 4);
+      assert.equal(tools.length, 5);
       async function call(name, args) {
         const r = await client.callTool({ name, arguments: args });
         assert.ok(!r.isError, r.content[0].text);
@@ -33,6 +33,9 @@ test(
       const paths=await call("simstack_compare",timelines);
       assert.deepEqual(paths,await call("simstack_run",timelines));
       assert.equal(paths.paths.length,3);
+      const drivers=await call("simstack_explain",{...timelines,branch:1});
+      assert.equal(drivers.jointEffect,6);
+      assert.equal(drivers.rows[0].rule,2);
       const comparison=await call("simstack_compare",(await sample("resupply")).arguments);
       assert.equal(comparison.reactive[0].meanGap,6);
       assert.ok(comparison.adaptive[0].meanGap<1);

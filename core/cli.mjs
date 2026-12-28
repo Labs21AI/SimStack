@@ -13,12 +13,13 @@ import {
   runCapacity,
   runGraph,
   runTimelines,
+  timelineDrivers,
   compareGraphAgents,
   runNetwork,
   experiment,
 } from "./index.mjs";
 
-const help = `Usage: node core/cli.mjs run|compare|validate|experiment FILE [--demand FILE] [--summary]
+const help = `Usage: node core/cli.mjs run|compare|explain|validate|experiment FILE [--demand FILE] [--branch INDEX] [--step N] [--summary]
 Use - for stdin. JSON goes to stdout. Compare supports timelines, a connected world or a graph with goals.`;
 function read(path) {
   const raw = readFileSync(path === "-" ? 0 : path, "utf8");
@@ -27,12 +28,18 @@ function read(path) {
 }
 function main([command, file, ...args]) {
   if (command === "--help") return console.log(help);
-  if (!file || !["run", "compare", "validate", "experiment"].includes(command)) throw Error(help);
+  if (!file || !["run", "compare", "explain", "validate", "experiment"].includes(command))
+    throw Error(help);
   let summary = false,
-    demand;
+    demand,
+    branch,
+    step;
   while (args.length) {
     const flag = args.shift();
     if (flag === "--summary") summary = true;
+    else if (command === "explain" && flag === "--branch" && args.length)
+      branch = Number(args.shift());
+    else if (command === "explain" && flag === "--step" && args.length) step = Number(args.shift());
     else if (flag === "--demand" && args.length) demand = read(args.shift());
     else throw Error(help);
   }
@@ -46,10 +53,13 @@ function main([command, file, ...args]) {
   if (raw.customRank) throw Error("Replay custom rank functions through the JS API");
   const data = raw.world ?? raw.config ?? raw;
   let result;
-  if (data.version === "timelines-1") {
+  if (command === "explain") {
     if (demand !== undefined) throw Error("Demand traces apply only to worlds");
-    const run=runTimelines(data);
-    result=summary?run.ends:run;
+    result = timelineDrivers(data, branch)(step);
+  } else if (data.version === "timelines-1") {
+    if (demand !== undefined) throw Error("Demand traces apply only to worlds");
+    const run = runTimelines(data);
+    result = summary ? run.ends : run;
   } else if (command === "compare" && data.version === "graph-1") {
     if (demand !== undefined) throw Error("Demand traces apply only to worlds");
     result = compareGraphAgents(data);

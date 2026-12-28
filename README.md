@@ -40,6 +40,8 @@ flowchart TD
 
 Choose **Timelines** to [compare alternate futures](docs/timelines.md) side by side, or choose **Branch here** at a step in World graph.
 
+Select an alternative and choose **Rank changes** to [see how much each edit contributed](docs/timelines.md#which-changes-mattered), including effects that depend on other edits.
+
 
 Open [builder/SimStack.html](builder/SimStack.html) locally and choose **World graph**. Try Water or Audience, drag the entities, connect a pair and save a rule. Run the model and scrub through the results. No API key is required.
 

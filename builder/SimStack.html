@@ -1074,6 +1074,14 @@
     #tChanges>div>div{display:grid;align-items:center;grid-template-columns:1fr minmax(65px,1fr) auto;gap:6px;margin:7px 0 14px}
     #tChanges input,#tChanges select,.tControls>*{min-width:0}
     #tSummary{overflow-wrap:anywhere}
+    #tExplain{max-width:100%;white-space:normal;overflow-wrap:anywhere;border-color:#356a61;color:var(--mint)}
+    #tDrivers{font-size:13px;overflow-wrap:anywhere;margin-top:10px}
+    #tDrivers p{font-size:12px;color:#a7bac9}
+    #tDrivers table{width:100%;table-layout:fixed;border-collapse:collapse}
+    #tDrivers td,#tDrivers th{text-align:right;padding:8px 2px;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--line)}
+    #tDrivers tr>:first-child{width:48%;text-align:left}
+    #tDrivers small{display:block;color:#a7bac9;margin-top:3px}
+    #tDrivers td div{height:3px;border-radius:3px;margin:4px 0 0 auto}
   </style>
   <header>
     <div class="brand">
@@ -4003,6 +4011,88 @@
         }),
       };
       return { config: structuredClone(spec), paths, ends };
+    }
+
+    // Enumerate once, then reuse the paths as the user scrubs through time.
+    function timelineDrivers(input, branch = 0) {
+      const { series, play } = prepareTimelines(input);
+      const spec = structuredClone(input);
+      if (!Number.isInteger(branch) || branch < 0 || branch >= spec.branches.length)
+        throw Error("Choose an existing timeline.");
+      const { graph, fork, metric } = spec;
+      const { name, changes } = spec.branches[branch];
+      const slots = timelineFields(graph);
+      const count = 1 << changes.length;
+      // Cap large agent-state copies in the synchronous offline runtime.
+      const attributes = graph.entities.reduce((n, e) => n + Object.keys(e.attributes).length, 0);
+      const controllers = graph.rules.filter((r) => r.goal).length;
+      if ((count - 1) * (graph.steps - fork) * (attributes * (controllers + 1) + graph.rules) > 3000000)
+        throw Error(
+          "Reduce the number of changes or shorten the remaining horizon for exact analysis.",
+        );
+      const subset = (mask) => changes.filter((_, i) => mask & (1 << i));
+      const paths = Array.from({ length: count }, (_, mask) => (mask ? play(subset(mask)) : series));
+      return function at(step = graph.steps) {
+        if (!Number.isInteger(step) || step < 0 || step > graph.steps)
+          throw Error("Choose an existing step.");
+        const values = paths.map((p) => p[step]);
+        const baseline = values[0],
+          outcome = values.at(-1);
+        // Subset differences isolate each interaction after lower-order terms.
+        const parts = values.slice();
+        for (let bit = 1; bit < count; bit *= 2) {
+          for (let mask = 0; mask < count; mask++) if (mask & bit) parts[mask] -= parts[mask ^ bit];
+        }
+        const interactions = [];
+        const rows = changes.map((change, i) => {
+          const bit = 1 << i;
+          const before = slots.find((s) => s.rule === change.rule && s.field === change.field).value;
+          return {
+            ...change,
+            before,
+            alone: parts[bit],
+            leaveOut: outcome - values[(count - 1) ^ bit],
+            contribution: parts[bit],
+          };
+        });
+        // Equal division of every interaction gives the exact Shapley allocation.
+        // Accumulate in sixtieths (LCM of 1..6) to avoid order-dependent ties.
+        const units = rows.map((row) => row.alone * 60);
+        for (let mask = 1; mask < count; mask++) {
+          const terms = subset(mask);
+          if (terms.length < 2 || !parts[mask]) continue;
+          interactions.push({ changes: terms.map((t) => ({ ...t })), effect: parts[mask] });
+          for (let i = 0; i < rows.length; i++)
+            if (mask & (1 << i)) units[i] += parts[mask] * (60 / terms.length);
+        }
+        const delta = outcome - baseline;
+        if (units.reduce((a, b) => a + b, 0) !== 60 * delta)
+          throw Error("Attribution failed reconciliation.");
+        rows.forEach((row, i) => (row.contribution = units[i] / 60));
+        rows.sort(
+          (a, b) =>
+            Math.abs(b.contribution) - Math.abs(a.contribution) ||
+            a.rule - b.rule ||
+            a.field.localeCompare(b.field),
+        );
+        interactions.sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect));
+        const extreme = (value) => ({ value, changes: structuredClone(subset(values.indexOf(value))) });
+        return {
+          name,
+          metric,
+          fork,
+          step,
+          combinations: count,
+          baseline,
+          outcome,
+          delta,
+          rows,
+          interactions,
+          jointEffect: delta - rows.reduce((s, r) => s + r.alone, 0),
+          lowest: extreme(Math.min(...values)),
+          highest: extreme(Math.max(...values)),
+        };
+      };
     }
     // END EMBEDDED ENGINE
     function model(name, unit, steps, metric, states, rules, runs = 100) {
@@ -7579,6 +7669,7 @@
      <div class="cRow"><b class="cTag" id="tStep"></b><button id="tJump">Go to fork</button><button id="tEnd">End</button></div>
      <input id="tCursor" aria-label="Inspect all timelines" type="range" min="0">
      <p id="tSummary"></p>
+     <button id="tExplain"></button><div id="tDrivers" aria-live="polite"></div>
      </div>
      <p id="tNotice" role="status"></p>
      </div>
@@ -7595,8 +7686,111 @@
       function notice(s) {
         $("tNotice").textContent = s;
       }
+      let explain = null;
+      function clearDrivers() {
+        explain = null;
+        $("tDrivers").replaceChildren();
+        $("tExplain").disabled = !report;
+        $("tExplain").textContent = "Rank changes · " + draft.branches[active].name;
+      }
+      function renderDrivers() {
+        if (!explain) return;
+        const result = explain(+$("tCursor").value);
+        const box = $("tDrivers");
+        const show = (n) => (n > 0 ? "+" : "") + n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+        const list = (changes) =>
+          changes.map((c) => "R" + (c.rule + 1) + " " + c.field).join(" + ") || "Baseline";
+        box.replaceChildren(element("h3", result.name + " · step " + result.step));
+        box.append(
+          element(
+            "p",
+            fmt(result.baseline) +
+              " → " +
+              fmt(result.outcome) +
+              " (" +
+              show(result.delta) +
+              ") · " +
+              result.combinations +
+              " combinations tested",
+          ),
+        );
+        if (result.step <= result.fork)
+          box.append(
+            element("p", "The timelines still share their history. Move past the fork to see effects."),
+          );
+        const table = element("table"),
+          head = element("tr");
+        for (const v of ["Setting", "Alone", "Last", "Share"]) head.append(element("th", v));
+        table.append(head);
+        const scale = Math.max(1, ...result.rows.map((r) => Math.abs(r.contribution)));
+        for (const r of result.rows) {
+          const row = element("tr"),
+            key = element("td", label(r));
+          key.append(element("small", fmt(r.before) + " → " + fmt(r.value)));
+          row.append(key, element("td", show(r.alone)), element("td", show(r.leaveOut)));
+          const share = element("td", show(r.contribution)),
+            bar = element("div");
+          bar.style.width = (100 * Math.abs(r.contribution)) / scale + "%";
+          bar.style.background = r.contribution < 0 ? "#feb96b" : "#62dfbd";
+          share.append(bar);
+          row.append(share);
+          table.append(row);
+        }
+        box.append(
+          table,
+          element(
+            "p",
+            "Alone changes one setting. Last adds it after all others. Share averages its effect across every order of changes. Ranked by absolute share.",
+          ),
+        );
+        box.append(element("b", "Combined interaction effect · " + show(result.jointEffect)));
+        if (result.interactions.length) {
+          const details = element("details");
+          details.append(element("summary", "Inspect " + result.interactions.length + " interactions"));
+          for (const v of result.interactions)
+            details.append(element("p", list(v.changes) + " · " + show(v.effect)));
+          box.append(details);
+        }
+        box.append(
+          element(
+            "p",
+            "Among tested combinations, a high of " +
+              fmt(result.highest.value) +
+              " with " +
+              list(result.highest.changes) +
+              " and a low of " +
+              fmt(result.lowest.value) +
+              " with " +
+              list(result.lowest.changes) +
+              ".",
+          ),
+        );
+        box.append(
+          element(
+            "p",
+            "Shares include interactions. They explain this model and these edits only. Values are rounded.",
+          ),
+        );
+        box.append(
+          button("Export ranking", "Export ranking", () =>
+            download(
+              { config: report.config, branch: active, analysis: result },
+              "SimStack-drivers.json",
+            ),
+          ),
+        );
+      }
+      $("tExplain").onclick = () => {
+        try {
+          explain = timelineDrivers(report.config, active);
+          renderDrivers();
+        } catch (e) {
+          $("tDrivers").replaceChildren(element("p", e.message));
+        }
+      };
       function dirty() {
         report = null;
+        clearDrivers();
         $("tReport").hidden = true;
         $("tSave").disabled = true;
         notice("Inputs changed. Compare timelines to update the results.");
@@ -7685,6 +7879,7 @@
               '" r="4"/>'),
         );
         $("tChart").innerHTML = svg + "</svg>";
+        renderDrivers();
         $("tSummary").textContent = report.ends.paths
           .slice(1)
           .map(
@@ -7699,6 +7894,7 @@
       function compare() {
         try {
           report = runTimelines(draft);
+          clearDrivers();
           lastTimelines = report.config;
           $("tReport").hidden = false;
           $("tSave").disabled = false;
@@ -7769,7 +7965,7 @@
       }
       function loadSpec(spec) {
         draft = structuredClone(spec);
-        active = 0;
+        active = draft.branches.reduce((best,b,i)=>b.changes.length>draft.branches[best].changes.length?i:best,0);
         $("tMetric").replaceChildren(
           ...draft.graph.entities.flatMap((e) =>
             Object.keys(e.attributes).map((k) => new Option(e.name + " · " + k, e.id + "." + k)),
@@ -7796,6 +7992,7 @@
       };
       $("tPick").onchange = () => {
         active = +$("tPick").value;
+        clearDrivers();
         edit();
       };
       $("tAdd").onclick = () => {
