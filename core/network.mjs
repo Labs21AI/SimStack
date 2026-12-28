@@ -1,9 +1,51 @@
 // SPDX-License-Identifier: MPL-2.0
-import { shareCapacity } from "./capacity.mjs";
+import { allocateTiers, shareCapacity } from "./capacity.mjs";
 import { simulateCycle } from "./cycle.mjs";
 
 // Mortgage exposures are a separate normalized risk book. Each bank underwrites
 // 100 properties. Only lending capacity crosses into the payroll cash ledger.
+// Finite synthetic protection pool. Keep loss allocation in 1/10000 units.
+// The dealer finances the junior piece with short-term collateralized debt.
+function createMortgagePool() {
+  const balances = [80000, 120000, 1200000];
+  let cash = 1,
+    debt = 6;
+  return function settle(banks) {
+    const requests = banks.map((b) => Math.floor(b.loss * 5000));
+    const requested = requests.reduce((a, b) => a + b, 0);
+    const losses = allocateTiers(balances, requested, [0, 1, 2]);
+    const covered = losses.reduce((a, b) => a + b, 0);
+    const credits = shareCapacity(requests, covered);
+    banks.forEach((b, i) => {
+      b.grossLoss = b.loss;
+      b.loss -= credits[i] / 10000;
+      b.buffer += credits[i] / 10000;
+    });
+    losses.forEach((v, i) => (balances[i] -= v));
+    const [junior, mezzanine, senior] = balances.map((v) => v / 10000);
+    const haircut = Math.min(0.8, 0.25 + covered / 100000);
+    const call = Math.max(0, debt - junior * (1 - haircut));
+    const paid = Math.min(call, cash);
+    cash -= paid;
+    debt -= paid;
+    const shortfall = call - paid;
+    // Unmet collateral demands impair wholesale refinancing until cured.
+    return {
+      junior,
+      mezzanine,
+      senior,
+      losses: losses.map((v) => v / 10000),
+      covered: covered / 10000,
+      cash,
+      debt,
+      haircut,
+      call,
+      paid,
+      shortfall,
+      rollover: 1 - shortfall / 6,
+    };
+  };
+}
 function runNetwork(config) {
   const {
     rent,
@@ -19,6 +61,9 @@ function runNetwork(config) {
     feedback,
     spending,
   } = config;
+  if (Object.hasOwn(config, "securitize") && typeof config.securitize !== "boolean")
+    throw Error("Check pool setting");
+  const settle = config.securitize ? createMortgagePool() : null;
   const recovery = config.recovery ?? false;
   if (Object.hasOwn(config, "recovery") && typeof config.recovery !== "boolean")
     throw Error("Check recovery setting");
@@ -38,7 +83,8 @@ function runNetwork(config) {
     config.version !== "network-1" ||
     Object.keys(config).some(
       (k) =>
-        !Object.hasOwn(ranges, k) && !["version", "policy", "feedback", "recovery"].includes(k),
+        !Object.hasOwn(ranges, k) &&
+        !["version", "policy", "feedback", "recovery", "securitize"].includes(k),
     ) ||
     typeof policy !== "boolean" ||
     typeof feedback !== "boolean" ||
@@ -131,6 +177,7 @@ function runNetwork(config) {
       b.margin = Math.min(0.12, capital - b.buffer);
       b.buffer += b.margin - b.loss;
     }
+    const pool = settle?.(banks);
     forced = sum("defaults") / 400;
     // All newly insolvent banks in a wave are resolved simultaneously.
     // Junior claims absorb deficits up to face value. Residual losses
@@ -165,7 +212,7 @@ function runNetwork(config) {
     }
     for (const b of banks) {
       const solvency = clamp(b.buffer / capital);
-      b.funding = b.failed ? 0 : clamp(solvency * 1.8 - 0.65);
+      b.funding = b.failed ? 0 : clamp(solvency * 1.8 - 0.65) * (pool?.rollover ?? 1);
       b.offer = b.failed
         ? 0
         : Math.min(1, solvency * 1.5, b.funding + ((1 - b.funding) * backstop) / 100);
@@ -194,6 +241,7 @@ function runNetwork(config) {
     }
     frame = {
       ...resolution,
+      ...(pool ? { pool, grossLoss: sum("grossLoss") } : {}),
       price,
       rate,
       affordable,
@@ -234,6 +282,7 @@ function runNetwork(config) {
     capacity: last.capacity,
     price: last.price,
   };
+  if (last.pool) run.ends.finance.pool = last.pool;
   return run;
 }
 export { runNetwork };

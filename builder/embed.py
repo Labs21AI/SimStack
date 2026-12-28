@@ -16,7 +16,7 @@ for module in ("numeric", "agents", "world", "population", "draft", "experiments
     parts.extend(line for line in code.splitlines(keepends=True)
                  if not line.startswith(("import ", "export {", "// SPDX-")))
 updated = html[:start] + indent("".join(parts), "    ") + html[end:]
-for variable, sample in [("districtExample", "economy"), ("cycleExample", "cycle"), ("networkExample", "network"), ("capacityExample","capacity")]:
+for variable, sample in [("districtExample", "economy"), ("cycleExample", "cycle"), ("networkExample", "network"), ("capacityExample","capacity"), ("fulfillmentExample","fulfillment")]:
     prefix = f"    const {variable} = "
     i = updated.index(prefix) + len(prefix)
     j = updated.index(";\n", i)

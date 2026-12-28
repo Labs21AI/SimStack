@@ -6,7 +6,7 @@ Use the JavaScript runtime for agent decisions and connected worlds, the offline
 builder for interactive experiments, or the Python package for paired Monte Carlo
 comparisons. Each works independently without runtime dependencies.
 
-Try [Capacity lab](docs/capacity.md) for freight, compute and maintenance workloads, with editable sites and shared backup.
+Try [Capacity lab](docs/capacity.md) for freight, compute and maintenance workloads, with editable routes, shared backup and a one-click bottleneck comparison. Try the **Order pipeline** preset.
 
 Explore the [financial network](docs/network.md) in **Economy → Financial network** to trace mortgage losses into company payroll. See the [paired study of 1,100 runs](docs/network-study.md).
 

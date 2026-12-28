@@ -19,7 +19,7 @@ import {
 
 // Only these bundled examples are readable. Callers supply inline data.
 const samples = new Map(
-  ["capacity", "network", "cycle", "economy", "reach", "queue", "draft", "commuters", "dispatch", "staffing"].map(
+  ["fulfillment", "capacity", "network", "cycle", "economy", "reach", "queue", "draft", "commuters", "dispatch", "staffing"].map(
     (name) => {
       const data = JSON.parse(
         readFileSync(new URL("../examples/" + name + ".json", import.meta.url), "utf8"),
@@ -54,7 +54,7 @@ function register(name, description, inputSchema, run) {
 }
 register(
   "simstack_example",
-  "Get editable inputs. Use capacity for workloads, downtime and shared backups, network for housing and bank failures, cycle for endogenous recessions and recovery, economy for nested company cash flows, reach for social channels, draft for numerical Monte Carlo, queue for service lines, commuters for populations, dispatch for logistics or staffing for an experiment.",
+  "Get editable inputs. Use fulfillment for linked processing stages, capacity for workloads, downtime and shared backups, network for housing and bank failures, cycle for endogenous recessions and recovery, economy for nested company cash flows, reach for social channels, draft for numerical Monte Carlo, queue for service lines, commuters for populations, dispatch for logistics or staffing for an experiment.",
   { name: z.enum([...samples.keys()]) },
   ({ name }) => ({
     tool: name === "staffing" ? "simstack_experiment" : "simstack_run",
