@@ -1,0 +1,25 @@
+{
+  "version": "capacity-1",
+  "ticks": 30,
+  "reserve": 10,
+  "repair": 2,
+  "sites": [
+    {
+      "name": "Order intake",
+      "capacity": 50,
+      "arrivals": 42,
+      "endurance": 810,
+      "priority": 2,
+      "next": 1
+    },
+    {
+      "name": "Packing",
+      "capacity": 42,
+      "arrivals": 0,
+      "endurance": 360,
+      "priority": 1,
+      "next": 2
+    },
+    { "name": "Delivery", "capacity": 55, "arrivals": 0, "endurance": 720, "priority": 0 }
+  ]
+}
