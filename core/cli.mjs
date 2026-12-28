@@ -10,6 +10,7 @@ import {
   runSocial,
   runEconomy,
   runCycle,
+  runNetwork,
   experiment,
 } from "./index.mjs";
 
@@ -41,9 +42,9 @@ function main([command, file, ...args]) {
   if (raw.customRank) throw Error("Replay custom rank functions through the JS API");
   const data = raw.world ?? raw.config ?? raw;
   let result;
-  if (data.version === "cycle-1") {
+  if (data.version === "network-1" || data.version === "cycle-1") {
     if (command === "compare" || demand !== undefined) throw Error("Expected a connected world");
-    const run = runCycle(data);
+    const run = data.version === "network-1" ? runNetwork(data) : runCycle(data);
     result = summary ? run.ends : run;
   } else if (data.version === "economy-1") {
     if (command === "compare" || demand !== undefined) throw Error("Expected a connected world");

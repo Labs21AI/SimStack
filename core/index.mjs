@@ -16,3 +16,4 @@ export {
 export { validateSocial, runSocial } from "./social.mjs";
 export { economyGraph, runEconomy } from "./economy.mjs";
 export { runCycle, cycleEpisodes } from "./cycle.mjs";
+export { runNetwork } from "./network.mjs";

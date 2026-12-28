@@ -1,0 +1,15 @@
+{
+  "version": "network-1",
+  "quarters": 64,
+  "seed": 7,
+  "capital": 8,
+  "ltv": 90,
+  "momentum": 82,
+  "exposure": 5,
+  "backstop": 0,
+  "policy": true,
+  "feedback": true,
+  "spending": 95,
+  "rent": 800,
+  "liquidation": 80
+}

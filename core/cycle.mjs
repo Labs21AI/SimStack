@@ -39,6 +39,10 @@ function cycleEpisodes(frames) {
   return events;
 }
 function runCycle(config) {
+  return simulateCycle(config);
+}
+// A financing overlay can change credit limits before hiring and observe settlement.
+function simulateCycle(config, network) {
   const pct = ["adjustment", "credit", "benefit", "tax", "spending"];
   const valid = (x, max) => Number.isInteger(x) && x >= 0 && x <= max;
   if (
@@ -88,10 +92,15 @@ function runCycle(config) {
   );
   for (let quarter = 1; quarter <= config.quarters; quarter++) {
     const pay = (from, to, id, amount) => ledger.trade(quarter, { from, to, id }, amount, amount);
+    const credit = network?.open(frames.at(-1));
     const inventory = sum("stock");
     // Plans take one quarter to implement. Credit limits follow expected receipts.
-    for (const f of firms) {
+    for (const [index, f] of firms.entries()) {
       f.opening = f.stock;
+      if (f.closed) {
+        f.jobs = f.limit = f.draw = f.plan = f.request = 0;
+        continue;
+      }
       f.expected = f.forecast;
       f.request = f.plan;
       f.plan = Math.max(
@@ -102,7 +111,7 @@ function runCycle(config) {
         ),
       );
       if (!config.lag) f.request = f.plan;
-      f.limit = Math.floor((f.forecast * price * config.credit) / 100);
+      f.limit = Math.floor((f.forecast * price * config.credit * (credit?.[index] ?? 1)) / 100);
       f.draw = Math.min(
         bank,
         Math.max(0, f.limit - f.debt),
@@ -158,12 +167,22 @@ function runCycle(config) {
       f.cash -= f.repaid;
       bank += f.repaid;
       f.debt -= f.repaid;
+      // Fixed premises cost is junior to the payroll lender. With no
+      // inventory to liquidate, missed rent terminates the lease.
+      if (network) {
+        f.rent = f.closed ? 0 : Math.min(f.cash, network.rent);
+        pay(f.id, "households", "Rent", f.rent);
+        f.cash -= f.rent;
+        if (!f.closed && f.rent < network.rent && f.stock === 0) f.closed = quarter;
+      }
       f.dividend = Math.max(0, f.cash - 3400);
       ledger.distribution(quarter, f.id, "households", f.dividend);
       dividends += f.dividend;
       f.cash -= f.dividend;
       f.forecast = 0.65 * f.forecast + 0.35 * f.sold;
     }
+    // Rent, like distributions, is available to consumers next quarter.
+    if (network) dividends += sum("rent");
     households += dividends;
     if (
       households + bank + government + sum("cash") !== initial ||
@@ -196,8 +215,9 @@ function runCycle(config) {
       benefits,
       rebate,
       payroll,
-      dividends,
+      dividends: sum("dividend"),
       firms: structuredClone(firms),
+      ...(network ? { finance: network.snapshot() } : {}),
     });
   }
   const episodes = cycleEpisodes(frames);
@@ -213,4 +233,4 @@ function runCycle(config) {
     },
   };
 }
-export { runCycle, cycleEpisodes };
+export { runCycle, cycleEpisodes, simulateCycle };

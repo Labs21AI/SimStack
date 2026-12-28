@@ -36,6 +36,7 @@ test(
         delta: 240,
       });
       for (const name of [
+        "network",
         "cycle",
         "economy",
         "reach",
@@ -46,6 +47,7 @@ test(
       ]) {
         const s = await sample(name);
         const r = await call(s.tool, s.arguments);
+        if (name === "network") assert.equal(r.finance.failures, 4);
         if (name === "cycle") assert.equal(r.episodes[0].recovered, 19);
         if (name === "economy") assert.equal(r.flows.spend.paid, 15000);
         if (name === "reach") assert.equal(r.reached, 6485);
