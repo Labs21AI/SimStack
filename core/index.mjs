@@ -19,4 +19,4 @@ export { runCycle, cycleEpisodes } from "./cycle.mjs";
 export { compareCapacity, allocateTiers, shareCapacity, runCapacity } from "./capacity.mjs";
 export { runNetwork } from "./network.mjs";
 export { diagnoseNetwork } from "./crisis.mjs";
-export { validateGraph, runGraph } from "./graph.mjs";
+export { validateGraph, runGraph, compareGraphAgents } from "./graph.mjs";

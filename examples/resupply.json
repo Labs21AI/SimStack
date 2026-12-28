@@ -1,0 +1,58 @@
+{
+  "version": "graph-1",
+  "steps": 24,
+  "entities": [
+    { "id": "depot", "name": "Supply depot", "x": 4, "y": 50, "attributes": { "kits": 70 } },
+    { "id": "north", "name": "North station", "x": 93, "y": 8, "attributes": { "kits": 20 } },
+    { "id": "south", "name": "South station", "x": 93, "y": 92, "attributes": { "kits": 12 } }
+  ],
+  "rules": [
+    {
+      "from": "depot",
+      "to": "north",
+      "kind": "transfer",
+      "attribute": "kits",
+      "amount": 12,
+      "watch": "kits",
+      "minimum": 0,
+      "goal": { "target": 20, "memory": 50 }
+    },
+    {
+      "from": "depot",
+      "to": "south",
+      "kind": "transfer",
+      "attribute": "kits",
+      "amount": 9,
+      "watch": "kits",
+      "minimum": 0,
+      "goal": { "target": 12, "memory": 50 }
+    },
+    {
+      "from": "north",
+      "to": "north",
+      "kind": "decrease",
+      "attribute": "kits",
+      "amount": 6,
+      "watch": "kits",
+      "minimum": 0
+    },
+    {
+      "from": "south",
+      "to": "south",
+      "kind": "decrease",
+      "attribute": "kits",
+      "amount": 4,
+      "watch": "kits",
+      "minimum": 0
+    },
+    {
+      "from": "depot",
+      "to": "depot",
+      "kind": "increase",
+      "attribute": "kits",
+      "amount": 9,
+      "watch": "kits",
+      "minimum": 0
+    }
+  ]
+}

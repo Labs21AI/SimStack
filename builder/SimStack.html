@@ -1057,6 +1057,11 @@
     #gHistory{margin:16px 0;overflow-wrap:anywhere}
     #gHistory .cLine{align-items:center;color:#a8dacd}
     #gEdit input{min-width:0}
+    .gDecision{border-left:2px solid var(--mint);padding:5px 10px;margin:8px 0;font-size:13px;overflow-wrap:anywhere}
+    .gDecision div,#gResults{color:#a3bac3;line-height:1.55;font-size:12px}
+    #gResults table{width:100%;text-align:right;table-layout:fixed;color:inherit}
+    #gResults td,#gResults th{padding:5px 1px;overflow-wrap:anywhere;font-size:12px}
+    #gResults tr>:first-child{text-align:left}
     #gStatus{font-size:13px;color:var(--mint);margin:10px 0}
     @media(max-width:530px){#gCanvas{height:400px}#gCanvas .gNode{font-size:11px}}
   </style>
@@ -2627,7 +2632,7 @@
     Use the latest draft and preserve unchanged settings. Give complete replacements. Label invented inputs. Never invent measured results. Result is a local run summary for the current draft only.
     Use the same model version when revising unless the user switches domains. A pinned baseline is a separate reference. Never claim a single comparison proves causation. Give 1–8 short assumptions with every draft. Pick one of these model shapes:
     For World graph or custom entities, feedback, shared stocks and threshold rules across domains use graph-1. Example {"version":"graph-1","steps":12,"entities":[{"id":"lake","name":"Lake","x":5,"y":50,"attributes":{"water":100}},{"id":"town","name":"Town","x":90,"y":50,"attributes":{"water":0}}],"rules":[{"from":"lake","to":"town","kind":"transfer","attribute":"water","amount":7,"watch":"water","minimum":10}]}.
-    Use these exact fields. Prefer 2–6 entities and at most 12 rules. Keep IDs and attributes stable across revisions. Unique entity IDs and attribute keys start with a letter then letters, digits or underscores, max 32 ASCII chars. Names 1–48 characters. Space entities apart using integer positions 0–100. Each has 1–8 nonnegative integer attributes up to 10 million. Steps 1–365. A rule runs each step if source watch opens at or above minimum (0–1 billion). transfer moves up to amount (integer 0–100000) between distinct entities with the same attribute. increase creates units on the target. decrease removes units there. For increase and decrease the source can equal the target. Earlier rules reserve first. Received units can be spent next step. Do not imply atomic recipes, probabilities or physics. State units and step duration in assumptions. Ask for clarification if rules cannot represent the request.
+    Use these exact fields. Prefer 2–6 entities and at most 12 rules. Keep IDs and attributes stable across revisions. Unique entity IDs and attribute keys start with a letter then letters, digits or underscores, max 32 ASCII chars. Names 1–48 characters. Space entities apart using integer positions 0–100. Each has 1–8 nonnegative integer attributes up to 10 million. Steps 1–365. A rule runs each step if source watch opens at or above minimum (0–1 billion). transfer moves up to amount (integer 0–100000) between distinct entities with the same attribute. increase creates units on the target. decrease removes units there. For increase and decrease the source can equal the target. Earlier rules reserve first. Received units can be spent next step. For adaptive decisions add optional "goal":{"target":20,"memory":50} to a rule. Target is a desired closing quantity of the destination attribute (integer 0–10000000). Memory is the percentage of the previous drift estimate retained each step (integer 0–100, 100 disables learning). Amount is then a maximum. Use a decrease rule to reduce excess and increase or transfer to replenish. Keep fixed rules free of goal. Do not imply atomic recipes, probabilities or physics. State units and step duration in assumptions. Ask for clarification if rules cannot represent the request.
     Social reach, independent exposure checks, one shared audience. Example model {"version":"social-1","scenario":"Launch","people":10000,"days":14,"start":1,"share":24,"discovery":1,"channels":{"Facebook":1,"Instagram":1.15,"TikTok":1.4},"seed":42}. People 1–1000000, days 1–90. Initial reach, reshare and daily discovery percentages 0–100 with one decimal. Include only requested channels. Other defaults X 1.25, WhatsApp 0.7, YouTube 0.85. Multipliers 0–5 with two decimals are illustrative. At most 30M people × days × channels. Scenario text does not affect probabilities.
     People competing for capacity each round. Example model {"version":"population-1","name":"Commute","people":10000,"steps":14,"seed":42,"budgetShare":55,"influence":3,"memory":65,"options":[{"name":"Metro","price":4,"minutes":20,"capacity":5000},{"name":"Bus","price":2,"minutes":38,"capacity":3200}]}. Integers, 2–100000 people, 1–100 rounds, 2–6 options. Budget share and rejection memory are percentages. Peer influence 0–60 minutes. At most 12M people × rounds × options.
     Connected world for logistics. Example model {"version":"world-1","name":"Shop","item":"orders","steps":7,"unit":"days","policy":"fixed","nodes":[{"id":"n0","label":"Demand","role":"input","stock":0,"rate":10},{"id":"n1","label":"Shop","role":"hub","stock":0,"rate":0},{"id":"n2","label":"Clients","role":"output","stock":0,"rate":0}],"links":[{"from":"n0","to":"n1","limit":10,"stop":0,"length":0},{"from":"n1","to":"n2","limit":8,"stop":0,"length":0}]}. Exactly input to hub to output. 3–12 nodes, up to 24 links. Unique short labels. Nonnegative integer limits and amounts. Stop and length give first outage step (1-based) and duration. Policy fixed or adaptive. Unit minutes, hours, days or months.
@@ -3754,7 +3759,11 @@
       const has = (id, k) => ids.has(id) && name(k) && Object.hasOwn(ids.get(id), k);
       for (const [i, r] of c.rules.entries()) {
         if (
-          !keys(r, ["from", "to", "kind", "attribute", "amount", "watch", "minimum"]) ||
+          !keys(r, ["from", "to", "kind", "attribute", "amount", "watch", "minimum", "goal"]) ||
+          (Object.hasOwn(r, "goal") &&
+            (!keys(r.goal, ["target", "memory"]) ||
+              !whole(r.goal.target, 1e7) ||
+              !whole(r.goal.memory, 100))) ||
           !["transfer", "increase", "decrease"].includes(r.kind) ||
           !has(r.from, r.watch) ||
           !has(r.to, r.attribute) ||
@@ -3767,10 +3776,41 @@
       return true;
     }
 
+    // A controller sees the opening balance and its own last settled action.
+    // Estimate everything else affecting the balance, including other agents.
+    function graphController(rule, index, frames, mode) {
+      const sign = rule.kind === "decrease" ? -1 : 1;
+      return {
+        id: "goal" + index,
+        decide({ state, memory }) {
+          const opening = state[rule.to][rule.attribute];
+          const observed = memory
+            ? opening - memory.opening - sign * frames.at(-1).events[index].moved
+            : null;
+          const weight = rule.goal.memory / 100;
+          const forecast =
+            observed === null || mode === "reactive"
+              ? 0
+              : weight * memory.forecast + (1 - weight) * observed;
+          const desired = sign * (rule.goal.target - opening - forecast);
+          const requested =
+            mode === "fixed" ? rule.amount : Math.max(0, Math.min(rule.amount, Math.round(desired)));
+          return {
+            action: { index, opening, observed, forecast, requested },
+            memory: { opening, forecast },
+          };
+        },
+      };
+    }
+
     function runGraph(config) {
+      return simulateGraph(config, "adaptive");
+    }
+    function simulateGraph(config, mode) {
       validateGraph(config);
       const initial = Object.fromEntries(config.entities.map((e) => [e.id, e.attributes]));
       const frames = [];
+      const goals = config.rules.flatMap((r, i) => (r.goal ? [i] : []));
       const { state } = runAgents({
         initial,
         steps: config.steps,
@@ -3782,26 +3822,34 @@
               action: config.rules.map((r) => state[r.from][r.watch] >= r.minimum),
             }),
           },
+          ...goals.map((i) => graphController(config.rules[i], i, frames, mode)),
         ],
         settle({ state, actions, tick }) {
           // Reserve debits against opening quantities. No credit can be reused this step.
+          const plans = new Map(actions.slice(1).map(({ action }) => [action.index, action]));
           const remaining = structuredClone(state);
           const events = config.rules.map((r, i) => {
             const active = actions[0].action[i];
+            const plan = plans.get(i);
+            const requested = plan?.requested ?? r.amount;
             const debit = r.kind === "transfer" ? r.from : r.to;
             const k = r.attribute;
             const moved = !active
               ? 0
               : r.kind === "increase"
-                ? r.amount
-                : Math.min(remaining[debit][k], r.amount);
+                ? requested
+                : Math.min(remaining[debit][k], requested);
             if (r.kind !== "increase") {
               remaining[debit][k] -= moved;
               state[debit][k] -= moved;
             }
             if (r.kind !== "decrease") state[r.to][k] += moved;
-            return { active, moved };
+            return plan ? { active, moved, ...plan } : { active, moved };
           });
+          for (const i of goals) {
+            const r = config.rules[i];
+            events[i].gap = Math.abs(state[r.to][r.attribute] - r.goal.target);
+          }
           frames.push({ tick, state, events });
           return state;
         },
@@ -3811,13 +3859,37 @@
         frames,
         ends: {
           state,
+          ...(goals.length
+            ? {
+                agents: goals.map((index) => {
+                  const r = config.rules[index];
+                  return {
+                    index,
+                    entity: r.to,
+                    attribute: r.attribute,
+                    target: r.goal.target,
+                    totalMoved: frames.reduce((sum, f) => sum + f.events[index].moved, 0),
+                    meanGap: frames.reduce((sum, f) => sum + f.events[index].gap, 0) / frames.length,
+                  };
+                }),
+              }
+            : {}),
           limited: frames.reduce(
             (a, f) =>
-              a + f.events.filter((v, i) => v.active && v.moved < config.rules[i].amount).length,
+              a +
+              f.events.filter((v, i) => v.active && v.moved < (v.requested ?? config.rules[i].amount))
+                .length,
             0,
           ),
         },
       };
+    }
+    // Rerun the same model with two controls. Report each goal in its own units.
+    function compareGraphAgents(config) {
+      validateGraph(config);
+      if (!config.rules.some((r) => r.goal)) throw Error("Add a goal to at least one rule.");
+      const run = (mode) => simulateGraph(config, mode).ends.agents;
+      return { fixed: run("fixed"), reactive: run("reactive"), adaptive: run("adaptive") };
     }
     // END EMBEDDED ENGINE
     function model(name, unit, steps, metric, states, rules, runs = 100) {
@@ -5341,6 +5413,7 @@
           if (model.version === "graph-1") {
             proposal.append(element("b","Final values · step "+model.steps));
             for(const e of model.entities)proposal.append(element("p",e.name+" · "+Object.entries(r.state[e.id]).map(([k,v])=>k+" "+fmt(v)).join(" · ")));
+            for(const a of r.agents??[])proposal.append(element("p",a.entity+"."+a.attribute+" · target "+a.target+" · mean gap "+a.meanGap.toFixed(2)));
             proposal.append(element("p","Limited rule applications · "+r.limited));
           } else if (model.version === "social-1")
             proposal.append(
@@ -6867,18 +6940,24 @@
     };
     const waterExample = {"version": "graph-1", "steps": 12, "entities": [{"id": "lake", "name": "Reservoir", "x": 4, "y": 48, "attributes": {"water": 120}}, {"id": "town", "name": "Town", "x": 92, "y": 9, "attributes": {"water": 0}}, {"id": "farm", "name": "Orchard", "x": 92, "y": 88, "attributes": {"water": 0, "fruit": 0}}], "rules": [{"from": "lake", "to": "town", "kind": "transfer", "attribute": "water", "amount": 7, "watch": "water", "minimum": 1}, {"from": "lake", "to": "farm", "kind": "transfer", "attribute": "water", "amount": 5, "watch": "water", "minimum": 30}, {"from": "farm", "to": "farm", "kind": "increase", "attribute": "fruit", "amount": 3, "watch": "water", "minimum": 5}, {"from": "farm", "to": "farm", "kind": "decrease", "attribute": "water", "amount": 5, "watch": "water", "minimum": 5}]};
     const attentionExample = {"version": "graph-1", "steps": 16, "entities": [{"id": "studio", "name": "Studio", "x": 0, "y": 50, "attributes": {"posts": 0}}, {"id": "viewers", "name": "Viewers", "x": 50, "y": 7, "attributes": {"interest": 0}}, {"id": "community", "name": "Community", "x": 98, "y": 86, "attributes": {"members": 0}}], "rules": [{"from": "studio", "to": "studio", "kind": "increase", "attribute": "posts", "amount": 1, "watch": "posts", "minimum": 0}, {"from": "studio", "to": "viewers", "kind": "increase", "attribute": "interest", "amount": 6, "watch": "posts", "minimum": 2}, {"from": "viewers", "to": "community", "kind": "increase", "attribute": "members", "amount": 4, "watch": "interest", "minimum": 18}, {"from": "community", "to": "studio", "kind": "increase", "attribute": "posts", "amount": 1, "watch": "members", "minimum": 12}]};
+    const burstsExample = {"version": "graph-1", "steps": 24, "entities": [{"id": "depot", "name": "Supply depot", "x": 4, "y": 50, "attributes": {"kits": 70, "phase": 0}}, {"id": "north", "name": "North station", "x": 93, "y": 8, "attributes": {"kits": 20}}, {"id": "south", "name": "South station", "x": 93, "y": 92, "attributes": {"kits": 12}}], "rules": [{"from": "depot", "to": "north", "kind": "transfer", "attribute": "kits", "amount": 12, "watch": "kits", "minimum": 0, "goal": {"target": 20, "memory": 50}}, {"from": "depot", "to": "south", "kind": "transfer", "attribute": "kits", "amount": 9, "watch": "kits", "minimum": 0, "goal": {"target": 12, "memory": 50}}, {"from": "depot", "to": "north", "kind": "decrease", "attribute": "kits", "amount": 12, "watch": "phase", "minimum": 3}, {"from": "south", "to": "south", "kind": "decrease", "attribute": "kits", "amount": 4, "watch": "kits", "minimum": 0}, {"from": "depot", "to": "depot", "kind": "increase", "attribute": "kits", "amount": 9, "watch": "kits", "minimum": 0}, {"from": "depot", "to": "depot", "kind": "increase", "watch": "phase", "minimum": 0, "attribute": "phase", "amount": 1}, {"from": "depot", "to": "depot", "kind": "decrease", "watch": "phase", "minimum": 3, "attribute": "phase", "amount": 3}]};
+    const resupplyExample = {"version": "graph-1", "steps": 24, "entities": [{"id": "depot", "name": "Supply depot", "x": 4, "y": 50, "attributes": {"kits": 70}}, {"id": "north", "name": "North station", "x": 93, "y": 8, "attributes": {"kits": 20}}, {"id": "south", "name": "South station", "x": 93, "y": 92, "attributes": {"kits": 12}}], "rules": [{"from": "depot", "to": "north", "kind": "transfer", "attribute": "kits", "amount": 12, "watch": "kits", "minimum": 0, "goal": {"target": 20, "memory": 50}}, {"from": "depot", "to": "south", "kind": "transfer", "attribute": "kits", "amount": 9, "watch": "kits", "minimum": 0, "goal": {"target": 12, "memory": 50}}, {"from": "north", "to": "north", "kind": "decrease", "attribute": "kits", "amount": 6, "watch": "kits", "minimum": 0}, {"from": "south", "to": "south", "kind": "decrease", "attribute": "kits", "amount": 4, "watch": "kits", "minimum": 0}, {"from": "depot", "to": "depot", "kind": "increase", "attribute": "kits", "amount": 9, "watch": "kits", "minimum": 0}]};
     let graphDraft = structuredClone(waterExample);
     $("graphOpen").onclick = () => {
       dialog(
         "World graph",
         `<section id="cycles">
-     <div class="cRow"><b class="cTag">ENTITY SIMULATOR · LOCAL</b><button id="gAI">Edit with AI</button><button id="gWater">Water</button><button id="gReach">Audience</button><button id="gBlank">Start blank</button><button id="gLoad">Import</button><input id="gFile" type="file" accept=".json" hidden><button id="gSave">Export</button></div>
+     <div class="cRow"><b class="cTag">ENTITY SIMULATOR · LOCAL</b><button id="gAI">Edit with AI</button><button id="gSupply">Resupply</button><button id="gBursts">Bursts</button><button id="gWater">Water</button><button id="gReach">Audience</button><button id="gBlank">Start blank</button><button id="gLoad">Import</button><input id="gFile" type="file" accept=".json" hidden><button id="gSave">Export</button></div>
      <div class="cGrid"><div class="cBox">
      <div class="cRow"><button id="gAdd">+ Entity</button><button id="gLink">Connect</button><button id="gUndo">Undo</button><b id="gHint"></b></div>
      <div id="gCanvas" aria-label="Entity map"></div>
      <div class="cRow"><label>Steps <input type="number" id="gSteps" min="1" max="365" required></label><button class="primary" id="gRun">Run simulation</button><b id="gTick"></b></div>
      <input id="gTime" type="range" min="0" aria-label="Inspect graph step">
      <div id="gStatus" role="status"></div>
+     <div id="gAgentPanel" hidden>
+       <div class="cRow"><b class="cTag">AGENT DECISIONS</b><button id="gCompare">Compare policies</button></div>
+       <div id="gDecisions"></div><div id="gResults" aria-live="polite"></div>
+     </div>
      <div class="cRow"><b class="cTag">RULES · IN EXECUTION ORDER</b><button id="gNewRule">+ Rule</button></div>
      <div id="gRules"></div></div>
      <div class="cBox"><b class="cTag" id="gTitle"></b><div id="gEdit"></div><div id="gHistory"></div>
@@ -6926,6 +7005,25 @@
           canvas = $("gCanvas");
         $("gHint").textContent = link ? "Choose a destination" : "Drag to arrange · click to edit";
         $("gTick").textContent = t ? "Step " + t + " / " + c.steps : "Opening";
+        const agents = c.rules.flatMap((r,i)=>r.goal?[i]:[]);
+        $("gAgentPanel").hidden=!agents.length;
+        $("gDecisions").replaceChildren();
+        if(!run)$("gResults").replaceChildren();
+        for(const i of agents){
+          const r=c.rules[i],event=f?.events[i];
+          const card=element("div");
+          card.className="gDecision";
+          card.append(element("b",lookup(r.to).name+" · target "+fmt(r.goal.target)+" "+r.attribute));
+          const facts=event?[
+            "Started at "+fmt(event.opening),
+            "Expected outside change "+event.forecast.toFixed(2),
+            event.active?"Requested "+fmt(event.requested):"Condition off",
+            "Applied "+fmt(event.moved),
+            "Gap "+fmt(event.gap)
+          ]:["Up to "+fmt(r.amount)+" per step",r.goal.memory+"% memory"];
+          card.append(element("div",facts.join(" · ")));
+          $("gDecisions").append(card);
+        }
         const history = $("gHistory");
         history.replaceChildren();
         if (run && editIndex === null) {
@@ -6994,7 +7092,7 @@
               " · " +
               r.kind +
               " " +
-              r.amount +
+              (r.goal ? "up to " : "") + r.amount +
               " " +
               r.attribute,
             "Edit rule " + (i + 1),
@@ -7184,6 +7282,14 @@
         const min = field(box, "Is at least", "gMin", r.minimum, 1e9);
         const key = choice(box, "Change target attribute", "gKey", [], null),
           amount = field(box, "Units per step", "gAmount", r.amount, 100000);
+        const policy=choice(box,"Decision policy","gPolicy",[["fixed","Fixed amount"],["adaptive","Agent with a target"]],r.goal?"adaptive":"fixed");
+        const settings=element("div");
+        box.append(settings);
+        const goal=field(settings,"Target at end of step","gGoal",r.goal?.target??10,10000000);
+        const memory=field(settings,"Retain past estimate (%)","gMemory",r.goal?.memory??50,100);
+        settings.append(element("p","Units per step becomes a ceiling. The agent estimates outside changes to the target attribute. Use 0 for the latest observation or 100 for a purely reactive policy."));
+        policy.onchange=()=>settings.hidden=policy.value==="fixed";
+        policy.onchange();
         function update() {
           const a = watch.value || r.watch,
             b = key.value || r.attribute;
@@ -7211,6 +7317,7 @@
             watch: watch.value,
             minimum: min.valueAsNumber,
             amount: amount.valueAsNumber,
+            ...(policy.value==="adaptive"?{goal:{target:goal.valueAsNumber,memory:memory.valueAsNumber}}:{}),
           };
           apply(next, from.value);
         });
@@ -7239,6 +7346,23 @@
         $("modal").close();
         $("chat").click();
         $("copyGraph").click();
+      };
+      $("gBursts").onclick=()=>apply(burstsExample);
+      $("gSupply").onclick=()=>apply(resupplyExample);
+      $("gCompare").onclick=()=>{
+        if(!executeGraph())return;
+        const {fixed,reactive,adaptive}=compareGraphAgents(c);
+        const table=element("table"),head=element("tr");
+        for(const title of ["Goal","Fixed","Reactive","Adaptive"])head.append(element("th",title));
+        table.append(head);
+        adaptive.forEach((agent,i)=>{
+          const row=element("tr");
+          row.append(element("td",(agent.index+1)+". "+lookup(agent.entity).name+" · "+agent.attribute));
+          for(const policy of [fixed,reactive,adaptive])row.append(element("td",policy[i].meanGap.toFixed(2)));
+          table.append(row);
+        });
+        $("gResults").replaceChildren(element("b","Mean absolute gap from target · lower is better"),table,
+          element("div","Fixed requests the maximum. Reactive uses current values. Adaptive also forecasts from past outcomes. All agents switch together."));
       };
       $("gWater").onclick = () => apply(waterExample);
       $("gReach").onclick = () => apply(attentionExample);

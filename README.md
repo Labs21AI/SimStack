@@ -32,13 +32,15 @@ flowchart TD
     G --> N[Scientific simulations]
 ```
 
-**Available today** — The [entity graph](docs/graph.md) runs conditional rules on the shared agent runtime. The builder also includes AI-assisted drafting and specialized models for populations, social reach, operations and economies. These models still use their own formats.
+**Available today** — The [entity graph](docs/graph.md) runs conditional rules and [agents with goals and memory](docs/adaptive-agents.md) on the shared agent runtime. The builder also includes AI-assisted drafting and specialized models for populations, social reach, operations and economies. These models still use their own formats.
 
 **Planned** — Bring the domain models together, expand learning across runs and add dedicated city, virtual world and scientific modules. The diagram shows the direction of the project.
 
 ### Try a simulation
 
 Open [builder/SimStack.html](builder/SimStack.html) locally and choose **World graph**. Try Water or Audience, drag the entities, connect a pair and save a rule. Run the model and scrub through the results. No API key is required.
+
+Try **World graph → Resupply → Compare policies**. Inspect how two agents share supplies, then switch to **Bursts** to see when memory hurts. [Replay the three experiments](docs/adaptive-agents.md#reproduce-the-comparison).
 
 For an AI-assisted revision, choose **Edit with AI** in World graph. [Preview and compare the proposed rules](docs/graph.md#design-or-revise-a-graph-in-chat) before replacing your model.
 

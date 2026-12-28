@@ -45,7 +45,11 @@ function validateGraph(c) {
   const has = (id, k) => ids.has(id) && name(k) && Object.hasOwn(ids.get(id), k);
   for (const [i, r] of c.rules.entries()) {
     if (
-      !keys(r, ["from", "to", "kind", "attribute", "amount", "watch", "minimum"]) ||
+      !keys(r, ["from", "to", "kind", "attribute", "amount", "watch", "minimum", "goal"]) ||
+      (Object.hasOwn(r, "goal") &&
+        (!keys(r.goal, ["target", "memory"]) ||
+          !whole(r.goal.target, 1e7) ||
+          !whole(r.goal.memory, 100))) ||
       !["transfer", "increase", "decrease"].includes(r.kind) ||
       !has(r.from, r.watch) ||
       !has(r.to, r.attribute) ||
@@ -58,10 +62,41 @@ function validateGraph(c) {
   return true;
 }
 
+// A controller sees the opening balance and its own last settled action.
+// Estimate everything else affecting the balance, including other agents.
+function graphController(rule, index, frames, mode) {
+  const sign = rule.kind === "decrease" ? -1 : 1;
+  return {
+    id: "goal" + index,
+    decide({ state, memory }) {
+      const opening = state[rule.to][rule.attribute];
+      const observed = memory
+        ? opening - memory.opening - sign * frames.at(-1).events[index].moved
+        : null;
+      const weight = rule.goal.memory / 100;
+      const forecast =
+        observed === null || mode === "reactive"
+          ? 0
+          : weight * memory.forecast + (1 - weight) * observed;
+      const desired = sign * (rule.goal.target - opening - forecast);
+      const requested =
+        mode === "fixed" ? rule.amount : Math.max(0, Math.min(rule.amount, Math.round(desired)));
+      return {
+        action: { index, opening, observed, forecast, requested },
+        memory: { opening, forecast },
+      };
+    },
+  };
+}
+
 function runGraph(config) {
+  return simulateGraph(config, "adaptive");
+}
+function simulateGraph(config, mode) {
   validateGraph(config);
   const initial = Object.fromEntries(config.entities.map((e) => [e.id, e.attributes]));
   const frames = [];
+  const goals = config.rules.flatMap((r, i) => (r.goal ? [i] : []));
   const { state } = runAgents({
     initial,
     steps: config.steps,
@@ -73,26 +108,34 @@ function runGraph(config) {
           action: config.rules.map((r) => state[r.from][r.watch] >= r.minimum),
         }),
       },
+      ...goals.map((i) => graphController(config.rules[i], i, frames, mode)),
     ],
     settle({ state, actions, tick }) {
       // Reserve debits against opening quantities. No credit can be reused this step.
+      const plans = new Map(actions.slice(1).map(({ action }) => [action.index, action]));
       const remaining = structuredClone(state);
       const events = config.rules.map((r, i) => {
         const active = actions[0].action[i];
+        const plan = plans.get(i);
+        const requested = plan?.requested ?? r.amount;
         const debit = r.kind === "transfer" ? r.from : r.to;
         const k = r.attribute;
         const moved = !active
           ? 0
           : r.kind === "increase"
-            ? r.amount
-            : Math.min(remaining[debit][k], r.amount);
+            ? requested
+            : Math.min(remaining[debit][k], requested);
         if (r.kind !== "increase") {
           remaining[debit][k] -= moved;
           state[debit][k] -= moved;
         }
         if (r.kind !== "decrease") state[r.to][k] += moved;
-        return { active, moved };
+        return plan ? { active, moved, ...plan } : { active, moved };
       });
+      for (const i of goals) {
+        const r = config.rules[i];
+        events[i].gap = Math.abs(state[r.to][r.attribute] - r.goal.target);
+      }
       frames.push({ tick, state, events });
       return state;
     },
@@ -102,12 +145,36 @@ function runGraph(config) {
     frames,
     ends: {
       state,
+      ...(goals.length
+        ? {
+            agents: goals.map((index) => {
+              const r = config.rules[index];
+              return {
+                index,
+                entity: r.to,
+                attribute: r.attribute,
+                target: r.goal.target,
+                totalMoved: frames.reduce((sum, f) => sum + f.events[index].moved, 0),
+                meanGap: frames.reduce((sum, f) => sum + f.events[index].gap, 0) / frames.length,
+              };
+            }),
+          }
+        : {}),
       limited: frames.reduce(
         (a, f) =>
-          a + f.events.filter((v, i) => v.active && v.moved < config.rules[i].amount).length,
+          a +
+          f.events.filter((v, i) => v.active && v.moved < (v.requested ?? config.rules[i].amount))
+            .length,
         0,
       ),
     },
   };
 }
-export { validateGraph, runGraph };
+// Rerun the same model with two controls. Report each goal in its own units.
+function compareGraphAgents(config) {
+  validateGraph(config);
+  if (!config.rules.some((r) => r.goal)) throw Error("Add a goal to at least one rule.");
+  const run = (mode) => simulateGraph(config, mode).ends.agents;
+  return { fixed: run("fixed"), reactive: run("reactive"), adaptive: run("adaptive") };
+}
+export { validateGraph, runGraph, compareGraphAgents };
