@@ -1,0 +1,11 @@
+{
+  "version": "capacity-1",
+  "ticks": 30,
+  "reserve": 35,
+  "repair": 2,
+  "sites": [
+    { "name": "Harbour depot", "capacity": 95, "arrivals": 74, "endurance": 530 },
+    { "name": "Rail terminal", "capacity": 80, "arrivals": 72, "endurance": 360 },
+    { "name": "Airport hub", "capacity": 60, "arrivals": 54, "endurance": 430 }
+  ]
+}

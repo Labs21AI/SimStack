@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import { shareCapacity } from "./capacity.mjs";
 import { simulateCycle } from "./cycle.mjs";
 
 // Mortgage exposures are a separate normalized risk book. Each bank underwrites
@@ -18,6 +19,9 @@ function runNetwork(config) {
     feedback,
     spending,
   } = config;
+  const recovery = config.recovery ?? false;
+  if (Object.hasOwn(config, "recovery") && typeof config.recovery !== "boolean")
+    throw Error("Check recovery setting");
   const ranges = {
     rent: [0, 1500],
     liquidation: [0, 100],
@@ -33,7 +37,8 @@ function runNetwork(config) {
   if (
     config.version !== "network-1" ||
     Object.keys(config).some(
-      (k) => !Object.hasOwn(ranges, k) && !["version", "policy", "feedback"].includes(k),
+      (k) =>
+        !Object.hasOwn(ranges, k) && !["version", "policy", "feedback", "recovery"].includes(k),
     ) ||
     typeof policy !== "boolean" ||
     typeof feedback !== "boolean" ||
@@ -67,6 +72,11 @@ function runNetwork(config) {
     forced = 0,
     rate = 3,
     frame;
+  // A separately capitalized bridge facility can take over failed payroll
+  // lines after two settlement periods. The old mortgage estates stay frozen.
+  let bridgeCapital = 4 * capital;
+  const age = [0, 0, 0, 0],
+    bridges = [false, false, false, false];
   function open(previous) {
     const jobs = (previous?.output ?? 360) / 400;
     const income = 0.65 + 0.35 * jobs;
@@ -160,7 +170,30 @@ function runNetwork(config) {
         ? 0
         : Math.min(1, solvency * 1.5, b.funding + ((1 - b.funding) * backstop) / 100);
     }
+    let offers = banks.map((b) => b.offer);
+    let resolution = {};
+    if (recovery) {
+      const opened = [];
+      for (const b of banks) {
+        if (!b.failed || bridges[b.id] || ++age[b.id] <= 2) continue;
+        if (bridgeCapital >= capital) {
+          bridgeCapital -= capital;
+          bridges[b.id] = true;
+          opened.push(b.id);
+        }
+      }
+      // Share spare underwriting capacity across constrained payroll lines.
+      const supply = offers.map((offer, i) => (bridges[i] ? 1 : offer));
+      const spare = supply.reduce((a, v) => a + Math.floor(1500 * Math.max(0, v - 0.8)), 0);
+      const diverted = shareCapacity(
+        supply.map((v) => Math.floor((1 - v) * 1000)),
+        spare,
+      );
+      offers = supply.map((v, i) => v + diverted[i] / 1000);
+      resolution = { bridgeCapital, bridges: bridges.slice(), opened, diverted, offers };
+    }
     frame = {
+      ...resolution,
       price,
       rate,
       affordable,
@@ -176,7 +209,7 @@ function runNetwork(config) {
         principal: loans.reduce((a, l) => a + l.principal, 0) / 100,
       })),
     };
-    return banks.map((b) => (feedback ? b.offer : 1));
+    return offers.map((v) => (feedback ? v : 1));
   }
   const run = simulateCycle(
     {
@@ -190,7 +223,7 @@ function runNetwork(config) {
       spending,
       lag: true,
     },
-    { open, rent, snapshot: () => frame },
+    { open, rent, recovery, snapshot: () => frame },
   );
   run.config = structuredClone(config);
   const last = run.frames.at(-1).finance;

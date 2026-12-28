@@ -26,7 +26,9 @@ function economyLedger(config, owner) {
     )
       throw Error("Invalid ledger posting.");
     const sign = (k) =>
-      ["cash", "loans", "receivable", "expense", "distributions"].includes(k) ? 1 : -1;
+      ["cash", "loans", "receivable", "investments", "expense", "distributions"].includes(k)
+        ? 1
+        : -1;
     b[debit] += sign(debit) * amount;
     b[credit] -= sign(credit) * amount;
     journal.push({ day, entity, event, debit, credit, amount });
@@ -82,7 +84,7 @@ function economyLedger(config, owner) {
     }
     for (const [id, b] of Object.entries(books)) {
       const equity = b.capital + b.income - b.expense - b.distributions;
-      const assets = b.cash + b.receivable + b.loans;
+      const assets = (b.investments ?? 0) + b.cash + b.receivable + b.loans;
       const liabilities = b.payable + b.debt;
       if (
         Object.values(b).some((x) => x < 0 || !Number.isSafeInteger(x)) ||
@@ -98,6 +100,11 @@ function economyLedger(config, owner) {
     }
     return snapshot;
   }
-  return { journal, trade, finance, distribution, close };
+  function invest(day, firm, amount) {
+    books.households.investments ??= 0;
+    post(day, "households", "Lease investment", "investments", "cash", amount);
+    post(day, firm, "Lease investment", "cash", "capital", amount);
+  }
+  return { journal, trade, finance, distribution, close, invest };
 }
 export { economyLedger };
