@@ -1082,6 +1082,13 @@
     #tDrivers tr>:first-child{width:48%;text-align:left}
     #tDrivers small{display:block;color:#a7bac9;margin-top:3px}
     #tDrivers td div{height:3px;border-radius:3px;margin:4px 0 0 auto}
+    #hDrill .gRule{display:block;width:100%;text-align:left}
+    #hDrill small{float:right}
+    #hLinks,#hDrill,#hPath,#hTuning,#hNote{overflow-wrap:anywhere}
+    #cycles #hPath button{white-space:normal}
+    #hLinks .cLine{font-size:12px}
+    #hTotals h3{margin-bottom:3px}
+    #hTotals p,#hNote{color:var(--muted);font-size:13px}
   </style>
   <header>
     <div class="brand">
@@ -1111,7 +1118,7 @@
       ><button id="audience">◎ &nbsp; Social reach</button><button id="popButton">People</button
       ><button id="expert">ƒ &nbsp; Advanced</button> <button id="describe">✦ Describe</button>
       <button id="experiment">Experiments</button>
-      <button id="modulesOpen">Modules</button><button id="graphOpen">World graph</button><button id="timelineOpen">Timelines</button><button id="capacityOpen">Capacity lab</button><button id="economy">Economy</button>
+      <button id="nestedOpen">Nested worlds</button><button id="modulesOpen">Modules</button><button id="graphOpen">World graph</button><button id="timelineOpen">Timelines</button><button id="capacityOpen">Capacity lab</button><button id="economy">Economy</button>
       <button id="chat">✦ Build with AI</button>
     </div>
     <section id="population" hidden>
@@ -4205,6 +4212,149 @@
         get(ref) {
           if (!entries.has(ref)) throw Error("Unknown module release.");
           return structuredClone(entries.get(ref));
+        },
+      };
+    }
+
+    // Flatten once. Only leaf entities hold quantities. Ancestors are read-only sums.
+    function compileHierarchy(spec) {
+      if (
+        !moduleRecord(spec, ["version", "steps", "modules", "root", "links", "metrics"]) ||
+        spec.version !== "hierarchy-1" ||
+        !Array.isArray(spec.modules) ||
+        !spec.modules.length ||
+        spec.modules.length > 32 ||
+        !Array.isArray(spec.links) ||
+        spec.links.length > 96 ||
+        !Array.isArray(spec.metrics) ||
+        !spec.metrics.length ||
+        spec.metrics.length > 8 ||
+        !spec.metrics.every(moduleKey) ||
+        new Set(spec.metrics).size !== spec.metrics.length
+      )
+        throw Error("Check hierarchy-1 modules, links and additive metrics.");
+      const catalog = moduleCatalog(spec.modules);
+      const graph = { version: "graph-1", steps: spec.steps, entities: [], rules: [] };
+      const nodes = [],
+        ids = new Set(),
+        ports = new Map(),
+        settings = [],
+        labels = [];
+      function visit(n, parent, depth) {
+        if (
+          depth > 8 ||
+          nodes.length >= 96 ||
+          !moduleKey(n?.id) ||
+          !moduleText(n.name) ||
+          ids.has(n.id)
+        )
+          throw Error("Use distinct node IDs and at most eight levels.");
+        ids.add(n.id);
+        const row = { id: n.id, name: n.name, parent, entities: [], children: [] };
+        nodes.push(row);
+        if (moduleRecord(n, ["id", "name", "children"])) {
+          if (!Array.isArray(n.children) || !n.children.length || n.children.length > 32)
+            throw Error("A group needs 1–32 children.");
+          for (const child of n.children) {
+            const added = visit(child, n.id, depth + 1);
+            row.entities.push(...added.entities);
+            row.children.push(added.id);
+          }
+        } else {
+          if (!moduleRecord(n, ["id", "name", "ref", "values"]) || typeof n.ref !== "string")
+            throw Error("Check the module instance.");
+          const m = catalog.get(n.ref),
+            local = instantiateModule(m, n.values);
+          const map = new Map();
+          for (const e of local.entities) {
+            const id = "e" + graph.entities.length;
+            map.set(e.id, id);
+            row.entities.push(id);
+            graph.entities.push({ ...e, id, name: (n.name + " / " + e.name).slice(0, 48) });
+            labels.push({ id, owner: n.id, local: e.id, name: e.name });
+          }
+          for (const s of m.settings) {
+            const r = local.rules[s.rule];
+            settings.push({
+              owner: n.id,
+              key: s.key,
+              label: s.label,
+              rule: graph.rules.length + s.rule,
+              field: s.field,
+              value: (s.field === "memory" || s.field === "target" ? r.goal : r)[s.field],
+            });
+          }
+          for (const r of local.rules)
+            graph.rules.push({ ...r, from: map.get(r.from), to: map.get(r.to) });
+          for (const p of m.ports) ports.set(n.id + "." + p.key, { ...p, entity: map.get(p.entity) });
+        }
+        return row;
+      }
+      visit(spec.root, null, 1);
+      const links = [];
+      for (const l of spec.links) {
+        if (
+          !moduleRecord(l, ["from", "to", "amount"]) ||
+          typeof l.from !== "string" ||
+          typeof l.to !== "string"
+        )
+          throw Error("Check port link.");
+        const a = ports.get(l.from),
+          b = ports.get(l.to);
+        if (!a || !b || a.direction !== "out" || b.direction !== "in" || a.attribute !== b.attribute)
+          throw Error("Connect an output to an input of the same attribute.");
+        links.push({ ...l, rule: graph.rules.length, attribute: a.attribute });
+        graph.rules.push({
+          kind: "transfer",
+          from: a.entity,
+          to: b.entity,
+          watch: a.attribute,
+          attribute: a.attribute,
+          minimum: 0,
+          amount: l.amount,
+        });
+      }
+      if (!spec.metrics.every((k) => graph.entities.some((e) => Object.hasOwn(e.attributes, k))))
+        throw Error("Missing additive attribute.");
+      const cols = Math.ceil(Math.sqrt(graph.entities.length));
+      graph.entities.forEach((e, i) => {
+        e.x = Math.round(((i % cols) * 100) / Math.max(1, cols - 1));
+        e.y = Math.round(
+          (Math.floor(i / cols) * 100) / Math.max(1, Math.ceil(graph.entities.length / cols) - 1),
+        );
+      });
+      validateGraph(graph);
+      return { graph, nodes, settings, links, labels };
+    }
+    function runHierarchy(spec) {
+      const model = compileHierarchy(spec),
+        run = runGraph(model.graph);
+      const frames = run.frames.map((f) => {
+        const totals = Object.fromEntries(
+          model.nodes.map((n) => [
+            n.id,
+            Object.fromEntries(
+              spec.metrics.map((k) => [
+                k,
+                n.entities.reduce((sum, id) => sum + (f.state[id][k] ?? 0), 0),
+              ]),
+            ),
+          ]),
+        );
+        return { ...f, totals, flows: model.links.map((l) => f.events[l.rule].moved) };
+      });
+      return {
+        config: structuredClone(spec),
+        ...model,
+        frames,
+        ends: {
+          totals: frames.at(-1).totals,
+          transfers: model.links.map((l, i) => ({
+            from: l.from,
+            to: l.to,
+            attribute: l.attribute,
+            total: frames.reduce((s, f) => s + f.flows[i], 0),
+          })),
         },
       };
     }
@@ -8320,5 +8470,328 @@
       select(bundledModules[0]);
     }
     $("modulesOpen").onclick = openModules;
+    const islandsExample = {"version": "hierarchy-1", "steps": 20, "root": {"id": "islands", "name": "Two islands", "children": [{"id": "north", "name": "North island", "children": [{"id": "northPlant", "name": "Water utility", "ref": "catchment@1.0.0", "values": {}}, {"id": "northA", "name": "Harbour", "ref": "village@1.0.0", "values": {}}, {"id": "northB", "name": "Ridge", "ref": "village@1.0.0", "values": {}}]}, {"id": "south", "name": "South island", "children": [{"id": "southPlant", "name": "Water utility", "ref": "catchment@1.0.0", "values": {"pump": 7}}, {"id": "southA", "name": "Dunes", "ref": "village@1.0.0", "values": {}}, {"id": "southB", "name": "Cove", "ref": "village@1.0.0", "values": {}}]}]}, "modules": [{"version": "module-1", "id": "catchment", "release": "1.0.0", "name": "Water utility", "description": "Rain enters a reservoir. Pumps move water to the distribution tank before external deliveries.", "graph": {"version": "graph-1", "steps": 20, "entities": [{"id": "source", "name": "Reservoir", "attributes": {"water": 90}, "x": 4, "y": 45}, {"id": "tank", "name": "Distribution tank", "attributes": {"water": 20}, "x": 95, "y": 45}], "rules": [{"kind": "increase", "amount": 9, "attribute": "water", "watch": "water", "minimum": 0, "from": "source", "to": "source"}, {"kind": "transfer", "amount": 12, "attribute": "water", "watch": "water", "minimum": 0, "from": "source", "to": "tank"}]}, "settings": [{"key": "rain", "label": "Rainfall per step", "rule": 0, "field": "amount"}, {"key": "pump", "label": "Pump limit", "rule": 1, "field": "amount"}], "ports": [{"key": "supply", "entity": "tank", "attribute": "water", "direction": "out"}]}, {"version": "module-1", "id": "village", "release": "1.0.0", "name": "Farming village", "description": "Water arrives at a cistern and flows to fields. Each productive step requires four units of water.", "graph": {"version": "graph-1", "steps": 20, "entities": [{"id": "well", "name": "Cistern", "attributes": {"water": 8}, "x": 4, "y": 45}, {"id": "fields", "name": "Fields", "attributes": {"water": 4, "food": 0}, "x": 95, "y": 45}], "rules": [{"kind": "transfer", "amount": 5, "attribute": "water", "watch": "water", "minimum": 0, "from": "well", "to": "fields"}, {"kind": "increase", "amount": 6, "attribute": "food", "watch": "water", "minimum": 4, "from": "fields", "to": "fields"}, {"kind": "decrease", "amount": 4, "attribute": "water", "watch": "water", "minimum": 4, "from": "fields", "to": "fields"}]}, "settings": [{"key": "irrigation", "label": "Irrigation limit", "rule": 0, "field": "amount"}, {"key": "yieldRate", "label": "Food per harvest", "rule": 1, "field": "amount"}], "ports": [{"key": "intake", "entity": "well", "attribute": "water", "direction": "in"}]}], "metrics": ["food", "water"], "links": [{"from": "northPlant.supply", "to": "northA.intake", "amount": 5}, {"from": "northPlant.supply", "to": "northB.intake", "amount": 5}, {"from": "southPlant.supply", "to": "southA.intake", "amount": 5}, {"from": "southPlant.supply", "to": "southB.intake", "amount": 5}, {"from": "northPlant.supply", "to": "southB.intake", "amount": 2}]};
+    let nestedDraft = islandsExample;
+    $("nestedOpen").onclick = () => {
+      dialog(
+        "Nested worlds",
+        `<section id="cycles">
+     <div class="cRow"><b class="cTag">ONE CLOCK · SHARED RESOURCES</b><button id="hDemo">Two islands</button><button id="hShock">Lower north pump</button><button id="hLoad">Import JSON</button><input hidden type="file" id="hFile" accept=".json"><button id="hExport">Export run</button></div>
+     <div class="cGrid"><div class="cBox">
+     <div class="cRow" id="hPath"></div>
+     <div class="tControls"><label>Track<select id="hMetric"></select></label><label>Inspect step<input type="number" min="1" id="hStep"></label></div>
+     <div id="hTotals"></div>
+     <div id="hPlot"></div>
+     <input type="range" min="1" id="hTime" aria-label="World step">
+     <div class="cRow"><b class="cTag" id="hType"></b></div><div id="hDrill"></div>
+     <div class="cRow"><b class="cTag">RESOURCE TRANSFERS · THIS STEP</b></div>
+     <div id="hLinks"></div>
+     </div>
+     <div class="cBox"><b class="cTag">CHANGE LOCAL SETTINGS</b>
+     <label>Module instance<select id="hInstance"></select></label>
+     <form id="hControls"><div id="hTuning"></div><button class="primary">Run from opening</button></form>
+     <div class="cRow"><button id="hReset">Restore baseline</button><button id="hGraph">Replace World graph</button></div>
+     <p id="hNote" role="status"></p>
+     <details id="hBuild"><summary>Place modules and connect ports</summary>
+     <p>Structural changes make the current settings the new baseline. Export first to keep the original.</p>
+     <label>Group<select id="hParent"></select></label>
+     <label>Module<select id="hModule"></select></label>
+     <label>Unique instance ID<input id="hId" placeholder="WestFarm" maxlength="32"></label>
+     <button id="hPlace">Place module</button>
+     <label>Output<select id="hFrom"></select></label><label>Input<select id="hTo"></select></label>
+     <label>Transfer limit per step<input type="number" id="hAmount" min="0" max="100000" value="1"></label>
+     <button id="hWire">Add or update link</button>
+     </details>
+     <details><summary>How to read the world</summary><p>Choose a group to drill down. The dashed line is the opening scenario. All totals use the same step and count each local entity once. Water includes reservoirs, tanks, cisterns and fields.</p>
+     <p>Local rules run first, then links compete in list order. Received units can move again next step. Exports include the current model. Opening the flattened graph replaces the graph editor contents and keeps local rules and links.</p></details>
+     </div></div></section>`,
+      );
+      let base, run, focus;
+      const get = (id) => run.nodes.find((n) => n.id === id);
+      const note = (s) => ($("hNote").textContent = s);
+      const signed = (n) => (n > 0 ? "+" : "") + fmt(n);
+      const pathName = (n) => (n.parent ? pathName(get(n.parent)) + " / " + n.name : n.name);
+      function enter(n) {
+        focus = n;
+        if (!n.children.length) {
+          $("hInstance").value = n.id;
+          tune();
+        }
+        render();
+      }
+      function render() {
+        const t = +$("hTime").value,
+          metric = $("hMetric").value;
+        $("hStep").value = t;
+        const current = run.frames[t - 1],
+          reference = base.frames[t - 1];
+        const chain = [];
+        for (let n = focus; n; n = get(n.parent)) chain.unshift(n);
+        $("hPath").replaceChildren(
+          ...chain.map((n) => button(n.name, "Inspect " + n.name, () => enter(n))),
+        );
+        const value = (f, n = focus) => f.totals[n.id][metric],
+          sum = value(current);
+        $("hTotals").replaceChildren(
+          element(
+            "h3",
+            fmt(sum) + " " + metric + " · " + signed(sum - value(reference)) + " vs baseline",
+          ),
+        );
+        const all = run.nodes[0];
+        const first=run.frames.findIndex((f,i)=>value(f)!==value(base.frames[i]));
+        if(first>=0) $("hTotals").append(button("First difference · step "+(first+1),"Go to first difference",()=>{
+          $("hTime").value=first+1;
+          render();
+        }));
+        else $("hTotals").append(element("p","Matches baseline over the full run."));
+        if(focus!==all)$("hTotals").append(
+          element(
+            "p",
+            "Whole world · " +
+              fmt(value(current, all)) +
+              " " +
+              metric +
+              " (" +
+              signed(value(current, all) - value(reference, all)) +
+              ")",
+          ),
+        );
+        const high = Math.max(
+          1,
+          ...run.frames.map((f) => value(f)),
+          ...base.frames.map((f) => value(f)),
+        );
+        const x = (i) => 10 + (i * 500) / Math.max(1, run.frames.length - 1);
+        const pts = (r) =>
+          r.frames.map((f, i) => x(i) + "," + (134 - (120 * value(f)) / high)).join(" ");
+        $("hPlot").innerHTML =
+          '<svg viewBox="0 0 520 144" aria-label="Selected outcome over time"><polyline stroke="#63e0c1" stroke-width="3" fill="none" points="' +
+          pts(run) +
+          '"/><polyline stroke="#a2b9df" stroke-width="1.6" stroke-dasharray="5 4" fill="none" points="' +
+          pts(base) +
+          '"/><path d="M' +
+          x(t - 1) +
+          ' 6v130" stroke="white"/></svg>';
+        const drill = $("hDrill");
+        drill.replaceChildren();
+        $("hType").textContent = focus.children.length ? "OPEN A GROUP OR MODULE" : "LOCAL ENTITIES";
+        for (const id of focus.children) {
+          const child = get(id),
+            v = value(current, child);
+          const b = button(child.name + "  ›", "Open " + child.name, () => enter(child));
+          b.className = "gRule";
+          b.append(
+            element(
+              "small",
+              fmt(v) + " " + metric + " · " + signed(v - value(reference, child)) + " vs baseline",
+            ),
+          );
+          drill.append(b);
+        }
+        if (!focus.children.length)
+          for (const label of run.labels.filter((l) => l.owner === focus.id)) {
+            const row = element("div", label.name);
+            row.className = "cLine";
+            row.append(
+              element(
+                "b",
+                Object.entries(current.state[label.id])
+                  .map(([k, v]) => fmt(v) + " " + k)
+                  .join(" · "),
+              ),
+            );
+            drill.append(row);
+          }
+        const links = $("hLinks");
+        links.replaceChildren();
+        run.links.forEach((l, i) => {
+          const r = run.graph.rules[l.rule];
+          if (!focus.entities.includes(r.from) && !focus.entities.includes(r.to)) return;
+          const row = element("div", l.from + " → " + l.to);
+          row.className = "cLine";
+          row.append(
+            element(
+              "b",
+              current.flows[i] +
+                " / " +
+                l.amount +
+                " " +
+                l.attribute +
+                " (" +
+                signed(current.flows[i] - reference.flows[i]) +
+                ")",
+            ),
+          );
+          const cumulative=r=>r.frames.slice(0,t).reduce((total,f)=>total+f.flows[i],0);
+          const detail=element("small","Through step "+t+" · "+fmt(cumulative(run))+" vs "+fmt(cumulative(base))+" baseline");
+          detail.style.display="block";
+          detail.style.color="var(--muted)";
+          row.lastElementChild.append(detail);
+          links.append(row);
+        });
+        if (!links.children.length) links.textContent = "No connected ports.";
+      }
+      function tune() {
+        const id = $("hInstance").value,
+          box = $("hTuning");
+        box.replaceChildren();
+        for (const s of run.settings.filter((s) => s.owner === id)) {
+          const title = element("label", s.label),
+            field = element("input");
+          Object.assign(field, { type: "number", required: true, min: 0, value: s.value });
+          field.dataset.setting = s.key;
+          title.append(field);
+          box.append(title);
+        }
+        if (!box.children.length) box.textContent = "No exposed settings.";
+      }
+      function applyWorld(c) {
+        try {
+          const next = runHierarchy(c);
+          nestedDraft = c;
+          run = next;
+          focus = get(focus.id);
+          note("Replayed from step 1. Changes accumulate until reset.");
+          render();
+          tune();
+        } catch (e) {
+          note(e.message);
+        }
+      }
+      function change(id, values) {
+        const spec = structuredClone(run.config);
+        function update(n) {
+          if (n.children) n.children.forEach(update);
+          else if (n.id === id) Object.assign(n.values, values);
+        }
+        update(spec.root);
+        applyWorld(spec);
+      }
+      function load(c) {
+        const next = runHierarchy(c);
+        base = run = next;
+        nestedDraft = c;
+        focus = run.nodes[0];
+        $("hMetric").replaceChildren(...c.metrics.map((k) => new Option(k, k)));
+        $("hInstance").replaceChildren(
+          ...run.nodes.filter((n) => !n.children.length).map((n) => new Option(pathName(n), n.id)),
+        );
+        $("hTime").max = $("hStep").max = c.steps;
+        $("hTime").value = c.steps;
+        compositionOptions();
+        $("hShock").hidden = c !== islandsExample;
+        note("Select a region to inspect its contents. Edits affect only the selected instance.");
+        render();
+        tune();
+      }
+      $("hInstance").onchange = () => enter(get($("hInstance").value));
+      $("hTime").oninput = $("hMetric").onchange = render;
+      $("hStep").onchange = () => {
+        $("hTime").value = $("hStep").value;
+        render();
+      };
+      $("hControls").onsubmit = (e) => {
+        e.preventDefault();
+        const settings = Object.fromEntries(
+          Array.from($("hTuning").querySelectorAll("input"), (el) => [
+            el.dataset.setting,
+            el.valueAsNumber,
+          ]),
+        );
+        change($("hInstance").value, settings);
+      };
+      $("hDemo").onclick = () => load(islandsExample);
+      $("hShock").onclick = () => {
+        load(islandsExample);
+        change("northPlant", { pump: 10 });
+        note("North pump 12 → 10. Check the last water link, then open South island and Cove.");
+      };
+      $("hReset").onclick = () => {applyWorld(base.config);note("Restored the baseline settings.")};
+      $("hGraph").onclick = () => {
+        graphDraft = structuredClone(run.graph);
+        $("graphOpen").click();
+      };
+      $("hExport").onclick = () =>
+        download({ config: run.config, ends: run.ends }, "SimStack-world.json");
+      $("hLoad").onclick = () => $("hFile").click();
+      $("hFile").onchange = async () => {
+        const file = $("hFile").files[0];
+        if (!file) return;
+        try {
+          if (file.size > 2000000) throw Error("Use a model under 2 MB.");
+          const obj = JSON.parse(await file.text());
+          load(obj.config ?? obj);
+        } catch (e) {
+          note("Import failed. " + e.message);
+        }
+        $("hFile").value = "";
+      };
+      function compositionOptions() {
+        const combined = new Map();
+        for (const m of [...bundledModules, ...importedModules, ...run.config.modules])
+          combined.set(m.id + "@" + m.release, m);
+        $("hModule").replaceChildren(
+          ...Array.from(combined, ([ref, m]) => new Option(m.name + " · " + ref, ref)),
+        );
+        $("hParent").replaceChildren(
+          ...run.nodes.filter((n) => n.children.length).map((n) => new Option(pathName(n), n.id)),
+        );
+        const ports = [];
+        function walk(n) {
+          if (n.children) return n.children.forEach(walk);
+          for (const p of combined.get(n.ref).ports) ports.push({ ...p, id: n.id + "." + p.key });
+        }
+        walk(run.config.root);
+        const option = (p) => new Option(p.id + " · " + p.attribute, p.id);
+        $("hFrom").replaceChildren(...ports.filter((p) => p.direction === "out").map(option));
+        $("hFrom").onchange = () => {
+          const source = ports.find((p) => p.id === $("hFrom").value);
+          $("hTo").replaceChildren(
+            ...ports.filter((p) => p.direction === "in" && p.attribute === source?.attribute).map(option),
+          );
+          $("hWire").disabled = !$("hTo").value;
+        };
+        $("hFrom").onchange();
+        $("hPlace").disabled = !$("hParent").value;
+        $("hPlace").onclick = () => {
+          const spec = structuredClone(run.config);
+          const ref = $("hModule").value,
+            m = combined.get(ref),
+            id = $("hId").value.trim();
+          if (!spec.modules.some((x) => x.id + "@" + x.release === ref))
+            spec.modules.push(structuredClone(m));
+          function place(n) {
+            if (!n.children) return;
+            if (n.id === $("hParent").value) n.children.push({ id, name: id, ref, values: {} });
+            else n.children.forEach(place);
+          }
+          place(spec.root);
+          try {
+            load(spec);
+            enter(get(id));
+            note("Placed " + id + ". The new structure is now the baseline.");
+          } catch (e) {
+            note(e.message);
+          }
+        };
+      }
+      $("hWire").onclick = () => {
+        const spec = structuredClone(run.config);
+        const from = $("hFrom").value,
+          to = $("hTo").value,
+          amount = $("hAmount").valueAsNumber;
+        const existing = spec.links.find((l) => l.from === from && l.to === to);
+        if (existing) existing.amount = amount;
+        else spec.links.push({ from, to, amount });
+        try {
+          load(spec);
+          note("Saved connection. The new structure is now the baseline.");
+        } catch (e) {
+          note(e.message);
+        }
+      };
+      load(nestedDraft);
+    };
   </script>
 </html>

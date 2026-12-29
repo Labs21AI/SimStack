@@ -25,6 +25,8 @@ test(
         return r.structuredContent;
       }
       const sample = (name) => call("simstack_example", { name });
+      const islands=await sample("islands");
+      assert.equal((await call(islands.tool,islands.arguments)).totals.islands.food,480);
       const utility=await sample("catchment");
       assert.equal((await call(utility.tool,utility.arguments)).state.tank.water,260);
       const queue = await sample("queue");

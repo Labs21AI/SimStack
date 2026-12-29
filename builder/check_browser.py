@@ -11,6 +11,54 @@ from playwright.sync_api import sync_playwright
 import launch
 
 
+def nested_worlds(page):
+    page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    page.click("#nestedOpen")
+    assert "480 food" in page.inner_text("#hTotals")
+    page.click("#hShock")
+    assert "462 food" in page.inner_text("#hTotals")
+    assert "10 vs 40 baseline" in page.inner_text("#hLinks")
+    page.get_by_role("button",name="Go to first difference").click()
+    assert page.input_value("#hStep")=="16"
+    page.locator("#hTime").press("End")
+    page.get_by_role("button",name="Open South island",exact=True).click()
+    assert "222 food" in page.inner_text("#hTotals")
+    page.get_by_role("button",name="Open Cove",exact=True).click()
+    assert "102 food" in page.inner_text("#hDrill")
+    page.locator("#hTime").press("Home")
+    assert page.input_value("#hStep")=="1"
+    page.locator("#hTime").press("End")
+    page.select_option("#hInstance","northPlant")
+    page.fill('[data-setting="pump"]',"8")
+    page.click("#hControls button")
+    assert "444 food" in page.inner_text("#hTotals")
+    with page.expect_download() as saved:
+        page.click("#hExport")
+    page.click("#hReset")
+    assert "480 food" in page.inner_text("#hTotals")
+    page.set_input_files("#hFile",saved.value.path())
+    page.wait_for_selector("#hTotals:has-text('444 food')")
+    page.click("#hGraph")
+    page.click("#gRun")
+    assert page.locator(".gNode").count()==12
+    page.click("#close")
+    page.click("#nestedOpen")
+    page.click("#hDemo")
+    page.click("#hBuild summary")
+    page.select_option("#hParent","south")
+    page.select_option("#hModule","village@1.0.0")
+    page.fill("#hId","WestFarm")
+    page.click("#hPlace")
+    assert "WestFarm" in page.inner_text("#hPath")
+    page.select_option("#hTo","WestFarm.intake")
+    page.click("#hWire")
+    assert "WestFarm.intake" in page.inner_text("#hLinks")
+    page.set_viewport_size({"width":390,"height":844})
+    assert page.locator("#modal").evaluate("m=>m.scrollWidth<=m.clientWidth+1")
+    page.set_viewport_size({"width":1440,"height":1080})
+    page.click("#close")
+
+
 def modules(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
     page.click("#modulesOpen")
@@ -600,6 +648,7 @@ if __name__ == "__main__":
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.set_default_timeout(5000)
+        nested_worlds(page)
         modules(page)
         timelines(page)
         graph_editor(page)
