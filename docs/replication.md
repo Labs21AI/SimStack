@@ -10,3 +10,15 @@ Expansion series via FRED, monthly nominal US dollars in millions, unadjusted, J
 ## Reserved evaluation
 
 Before reading the validation observations, reserve the first four complete positive monthly industrial production series from IPG311N, IPG322N, IPG325N, IPG331N, IPG333N, IPG326N, in order. Publish exclusions. Keep January 2019 through December 2025 for scoring, t−4 information cutoff, 3:1 shortage cost, 5% capacity increment and three-month horizon. Primary endpoint is equal-weight cost savings over the one-step scenario planner. Require a positive lower bound on the paired-year 95% resampling range to call the result robust in this panel. Report three-month single-forecast and unrestricted monthly comparisons as secondary. These are new series from the same years, so common shocks remain.
+
+## Does the horizon matter?
+
+Run `node examples/history/horizons.mjs`. Hold scenarios and action size fixed. Each plan chooses one action sequence across all scenarios, implements its first step, then replans. The control resets capacity to its initial level each month, removing carryover. No horizon can improve that separable objective. Its tie is a correctness check.
+
+| Savings over one month | Two months | Three months |
+| --- | ---: | ---: |
+| Original four, linked | 8.17% | 8.44% |
+| Expansion five, linked | 2.86% | −0.06% |
+| Reset, both groups | 0% | 0% |
+
+Expansion mean monthly savings against selected simple rules were −2.23%. Three-month scenario planning saved −2.37% against the three-month single forecast. These results motivate testing a shorter horizon. Two months is exploratory and does not replace the frozen primary endpoint.
