@@ -1111,7 +1111,7 @@
       ><button id="audience">◎ &nbsp; Social reach</button><button id="popButton">People</button
       ><button id="expert">ƒ &nbsp; Advanced</button> <button id="describe">✦ Describe</button>
       <button id="experiment">Experiments</button>
-      <button id="graphOpen">World graph</button><button id="timelineOpen">Timelines</button><button id="capacityOpen">Capacity lab</button><button id="economy">Economy</button>
+      <button id="modulesOpen">Modules</button><button id="graphOpen">World graph</button><button id="timelineOpen">Timelines</button><button id="capacityOpen">Capacity lab</button><button id="economy">Economy</button>
       <button id="chat">✦ Build with AI</button>
     </div>
     <section id="population" hidden>
@@ -4092,6 +4092,120 @@
           lowest: extreme(Math.min(...values)),
           highest: extreme(Math.max(...values)),
         };
+      };
+    }
+
+    function moduleRecord(v, fields) {
+      return (
+        !!v &&
+        typeof v === "object" &&
+        !Array.isArray(v) &&
+        Object.keys(v).length === fields.length &&
+        fields.every((k) => Object.hasOwn(v, k))
+      );
+    }
+    function moduleKey(x) {
+      return (
+        typeof x === "string" &&
+        /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(x) &&
+        !Object.hasOwn(Object.prototype, x)
+      );
+    }
+    function moduleText(x, n = 48) {
+      return typeof x === "string" && x.trim().length > 0 && x.length <= n;
+    }
+    function validateModule(m) {
+      if (
+        !moduleRecord(m, [
+          "version",
+          "id",
+          "release",
+          "name",
+          "description",
+          "graph",
+          "settings",
+          "ports",
+        ]) ||
+        m.version !== "module-1" ||
+        !moduleKey(m.id) ||
+        !moduleText(m.name) ||
+        !moduleText(m.description, 350) ||
+        !moduleText(m.release, 24) ||
+        !/^\d+\.\d+\.\d+$/.test(m.release)
+      )
+        throw Error("Check module name, ID, description and release.");
+      validateGraph(m.graph);
+      const slots = timelineFields(m.graph),
+        used = new Set(),
+        names = new Set();
+      if (
+        !Array.isArray(m.settings) ||
+        m.settings.length > 24 ||
+        !Array.isArray(m.ports) ||
+        m.ports.length > 32
+      )
+        throw Error("Use at most 24 settings and 32 ports.");
+      for (const s of m.settings) {
+        if (
+          !moduleRecord(s, ["key", "label", "rule", "field"]) ||
+          !moduleKey(s.key) ||
+          names.has(s.key) ||
+          !moduleText(s.label)
+        )
+          throw Error("Use unique named settings.");
+        const slot = slots.find((v) => v.rule === s.rule && v.field === s.field);
+        if (!slot || used.has(slot)) throw Error("Check setting rule and field.");
+        used.add(slot);
+        names.add(s.key);
+      }
+      names.clear();
+      for (const p of m.ports) {
+        if (
+          !moduleRecord(p, ["key", "entity", "attribute", "direction"]) ||
+          !moduleKey(p.key) ||
+          names.has(p.key) ||
+          !["in", "out"].includes(p.direction) ||
+          !moduleKey(p.attribute) ||
+          !m.graph.entities.some((e) => e.id === p.entity && Object.hasOwn(e.attributes, p.attribute))
+        )
+          throw Error("Check module port names, directions and attributes.");
+        names.add(p.key);
+      }
+      return true;
+    }
+    function instantiateModule(m, values = {}) {
+      validateModule(m);
+      if (!values || typeof values !== "object" || Array.isArray(values))
+        throw Error("Expected a settings object.");
+      const graph = structuredClone(m.graph);
+      for (const [key, value] of Object.entries(values)) {
+        const s = m.settings.find((x) => x.key === key);
+        if (!s) throw Error("Unknown module setting.");
+        const rule = graph.rules[s.rule];
+        (s.field === "memory" || s.field === "target" ? rule.goal : rule)[s.field] = value;
+      }
+      validateGraph(graph);
+      return graph;
+    }
+    function runModule(m, values = {}) {
+      const graph = instantiateModule(m, values);
+      const run = runGraph(graph);
+      return { ...run, config: { ...structuredClone(m), graph } };
+    }
+    function moduleCatalog(items) {
+      const entries = new Map();
+      for (const m of items) {
+        validateModule(m);
+        const ref = m.id + "@" + m.release;
+        if (entries.has(ref)) throw Error("Duplicate module release.");
+        entries.set(ref, structuredClone(m));
+      }
+      return {
+        list: () => Array.from(entries.keys()),
+        get(ref) {
+          if (!entries.has(ref)) throw Error("Unknown module release.");
+          return structuredClone(entries.get(ref));
+        },
       };
     }
     // END EMBEDDED ENGINE
@@ -8039,5 +8153,172 @@
       };
       loadSpec(input);
     }
+    const catchmentExample = {"version": "module-1", "id": "catchment", "release": "1.0.0", "name": "Water utility", "description": "Rain enters a reservoir. Pumps move water to the distribution tank before external deliveries.", "graph": {"version": "graph-1", "steps": 20, "entities": [{"id": "source", "name": "Reservoir", "attributes": {"water": 90}, "x": 4, "y": 45}, {"id": "tank", "name": "Distribution tank", "attributes": {"water": 20}, "x": 95, "y": 45}], "rules": [{"kind": "increase", "amount": 9, "attribute": "water", "watch": "water", "minimum": 0, "from": "source", "to": "source"}, {"kind": "transfer", "amount": 12, "attribute": "water", "watch": "water", "minimum": 0, "from": "source", "to": "tank"}]}, "settings": [{"key": "rain", "label": "Rainfall per step", "rule": 0, "field": "amount"}, {"key": "pump", "label": "Pump limit", "rule": 1, "field": "amount"}], "ports": [{"key": "supply", "entity": "tank", "attribute": "water", "direction": "out"}]};
+    const villageExample = {"version": "module-1", "id": "village", "release": "1.0.0", "name": "Farming village", "description": "Water arrives at a cistern and flows to fields. Each productive step requires four units of water.", "graph": {"version": "graph-1", "steps": 20, "entities": [{"id": "well", "name": "Cistern", "attributes": {"water": 8}, "x": 4, "y": 45}, {"id": "fields", "name": "Fields", "attributes": {"water": 4, "food": 0}, "x": 95, "y": 45}], "rules": [{"kind": "transfer", "amount": 5, "attribute": "water", "watch": "water", "minimum": 0, "from": "well", "to": "fields"}, {"kind": "increase", "amount": 6, "attribute": "food", "watch": "water", "minimum": 4, "from": "fields", "to": "fields"}, {"kind": "decrease", "amount": 4, "attribute": "water", "watch": "water", "minimum": 4, "from": "fields", "to": "fields"}]}, "settings": [{"key": "irrigation", "label": "Irrigation limit", "rule": 0, "field": "amount"}, {"key": "yieldRate", "label": "Food per harvest", "rule": 1, "field": "amount"}], "ports": [{"key": "intake", "entity": "well", "attribute": "water", "direction": "in"}]};
+    const publisherExample = {"version": "module-1", "id": "publisher", "release": "1.0.0", "name": "Creator network", "description": "Publishing builds attention. Engaged viewers join a community and encourage more publishing.", "graph": {"version": "graph-1", "steps": 16, "entities": [{"id": "studio", "name": "Studio", "x": 0, "y": 50, "attributes": {"posts": 0}}, {"id": "viewers", "name": "Viewers", "x": 50, "y": 7, "attributes": {"interest": 0}}, {"id": "community", "name": "Community", "x": 98, "y": 86, "attributes": {"members": 0}}], "rules": [{"from": "studio", "to": "studio", "kind": "increase", "attribute": "posts", "amount": 1, "watch": "posts", "minimum": 0}, {"from": "studio", "to": "viewers", "kind": "increase", "attribute": "interest", "amount": 6, "watch": "posts", "minimum": 2}, {"from": "viewers", "to": "community", "kind": "increase", "attribute": "members", "amount": 4, "watch": "interest", "minimum": 18}, {"from": "community", "to": "studio", "kind": "increase", "attribute": "posts", "amount": 1, "watch": "members", "minimum": 12}]}, "settings": [{"key": "posts", "label": "Posts per step", "rule": 0, "field": "amount"}, {"key": "reach", "label": "Interest per active step", "rule": 1, "field": "amount"}], "ports": []};
+    const bundledModules = [catchmentExample, villageExample, publisherExample];
+    const importedModules = [];
+    function openModules() {
+      dialog(
+        "Simulation modules",
+        `<section id="cycles">
+     <div class="cRow"><b class="cTag">LOCAL LIBRARY · JSON</b><button id="modImport">Import module</button><input id="modFile" type="file" hidden accept=".json"><button id="modPack">Package World graph</button></div>
+     <div class="cGrid"><div class="cBox"><div id="modList"></div><p id="modNote" role="status"></p><div id="modResult"></div></div>
+     <div class="cBox"><b class="cTag" id="modTitle"></b><p id="modAbout"></p><div id="modInputs"></div>
+     <div class="cRow"><button id="modRun" class="primary">Preview</button><button id="modOpen">Replace World graph</button><button id="modSave">Export module</button></div>
+     <details><summary>How modules work</summary><p>Settings adjust rule values. Ports connect modules in larger worlds. Preview runs a copy locally. Export keeps the current settings as defaults. Give edited copies a new release before sharing. Imported modules last until you reload.</p></details></div></div></section>`,
+      );
+      let current;
+      const note = (s) => ($("modNote").textContent = s);
+      function list() {
+        const catalog = moduleCatalog([...bundledModules, ...importedModules]);
+        const box = $("modList");
+        box.replaceChildren();
+        for (const ref of catalog.list()) {
+          const m = catalog.get(ref);
+          const item = button(m.name + " · " + m.release, "Load " + m.name, () => select(m));
+          item.className = "gRule";
+          item.append(
+            element(
+              "small",
+              m.graph.entities.length +
+                " entities · " +
+                m.graph.rules.length +
+                " rules · " +
+                m.ports.length +
+                " ports",
+            ),
+          );
+          box.append(item);
+        }
+      }
+      function select(m) {
+        current = m;
+        $("modTitle").textContent = m.name;
+        $("modAbout").textContent = m.description;
+        const inputs = $("modInputs");
+        inputs.replaceChildren();
+        const fields = timelineFields(m.graph);
+        function add(k, label, v, type) {
+          const l = element("label", label),
+            el = element("input");
+          el.type = type;
+          el.id = "mod_" + k;
+          el.value = v;
+          el.oninput = () => {
+            $("modResult").replaceChildren();
+            note("Preview to see updated results.");
+          };
+          l.append(el);
+          inputs.append(l);
+        }
+        add("_id", "Module ID", m.id, "text");
+        add("_release", "Release", m.release, "text");
+        for (const s of m.settings)
+          add(
+            s.key,
+            s.label,
+            fields.find((f) => f.rule === s.rule && f.field === s.field).value,
+            "number",
+          );
+        for (const port of m.ports)
+          inputs.append(
+            element(
+              "p",
+              port.direction.toUpperCase() +
+                " · " +
+                port.key +
+                " → " +
+                port.entity +
+                "." +
+                port.attribute,
+            ),
+          );
+        preview();
+      }
+      function build() {
+        const m = { ...current, id: $("mod__id").value, release: $("mod__release").value };
+        const values = Object.fromEntries(
+          m.settings.map((s) => [s.key, $("mod_" + s.key).valueAsNumber]),
+        );
+        return runModule(m, values);
+      }
+      function preview() {
+        try {
+          const r = build(),
+            box = $("modResult");
+          box.replaceChildren();
+          note("Closing values · step " + r.config.graph.steps);
+          for (const e of r.config.graph.entities) {
+            const row = element("div", e.name);
+            row.className = "cLine";
+            row.append(
+              element(
+                "b",
+                Object.entries(r.ends.state[e.id])
+                  .map(([k, v]) => k + " " + fmt(v))
+                  .join(" · "),
+              ),
+            );
+            box.append(row);
+          }
+          return r.config;
+        } catch (e) {
+          note(e.message);
+        }
+      }
+      $("modRun").onclick = preview;
+      $("modOpen").onclick = () => {
+        const m = preview();
+        if (m) {
+          graphDraft = m.graph;
+          $("graphOpen").click();
+        }
+      };
+      $("modSave").onclick = () => {
+        const m = preview();
+        if (m) download(m, m.id + "-" + m.release + ".json");
+      };
+      $("modPack").onclick = () => {
+        const graph = structuredClone(graphDraft);
+        select({
+          version: "module-1",
+          id: "myModule",
+          release: "1.0.0",
+          name: "My simulation",
+          description:
+            "World graph with editable rule amounts. Add names and ports in JSON before sharing.",
+          graph,
+          ports: [],
+          settings: graph.rules
+            .slice(0, 24)
+            .map((r, i) => ({
+              key: "rule" + (i + 1),
+              label: "Rule " + (i + 1) + " · " + r.attribute,
+              rule: i,
+              field: "amount",
+            })),
+        });
+      };
+      $("modImport").onclick = () => $("modFile").click();
+      $("modFile").onchange = async () => {
+        const file = $("modFile").files[0];
+        if (!file) return;
+        try {
+          if (file.size > 1000000) throw Error("Choose a module under 1 MB.");
+          const m = JSON.parse(await file.text());
+          moduleCatalog([...bundledModules, ...importedModules, m]);
+          importedModules.push(m);
+          list();
+          select(m);
+        } catch (e) {
+          note("Import failed. " + e.message);
+        }
+        $("modFile").value = "";
+      };
+      list();
+      select(bundledModules[0]);
+    }
+    $("modulesOpen").onclick = openModules;
   </script>
 </html>

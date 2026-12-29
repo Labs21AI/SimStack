@@ -25,6 +25,8 @@ test(
         return r.structuredContent;
       }
       const sample = (name) => call("simstack_example", { name });
+      const utility=await sample("catchment");
+      assert.equal((await call(utility.tool,utility.arguments)).state.tank.water,260);
       const queue = await sample("queue");
       assert.equal((await call(queue.tool, queue.arguments)).meanWait, 17);
       queue.arguments.model.servers = 3;

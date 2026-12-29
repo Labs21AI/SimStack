@@ -11,6 +11,28 @@ from playwright.sync_api import sync_playwright
 import launch
 
 
+def modules(page):
+    page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    page.click("#modulesOpen")
+    assert "water 260" in page.inner_text("#modResult")
+    page.fill("#mod_pump","5")
+    page.fill("#mod__release","1.1.0")
+    page.click("#modRun")
+    assert "water 120" in page.inner_text("#modResult")
+    with page.expect_download() as saved:
+        page.click("#modSave")
+    page.set_input_files("#modFile",saved.value.path())
+    page.wait_for_selector("#modList:has-text('1.1.0')")
+    page.click("#modOpen")
+    page.click("#gRun")
+    assert "water  120" in page.locator('[data-id="tank"]').text_content()
+    page.click("#close")
+    page.click("#modulesOpen")
+    page.click("#modPack")
+    assert page.input_value("#mod_rule2")=="5"
+    page.click("#close")
+
+
 def timelines(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
     page.click("#timelineOpen")
@@ -578,6 +600,7 @@ if __name__ == "__main__":
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.set_default_timeout(5000)
+        modules(page)
         timelines(page)
         graph_editor(page)
         financial_network(page)

@@ -38,6 +38,9 @@ flowchart TD
 
 ### Try a simulation
 
+Open **Modules** to preview, tune or share a reusable simulation. [Build a module with the JavaScript SDK](docs/modules.md).
+
+
 Choose **Timelines** to [compare alternate futures](docs/timelines.md) side by side, or choose **Branch here** at a step in World graph.
 
 Select an alternative and choose **Rank changes** to [see how much each edit contributed](docs/timelines.md#which-changes-mattered), including effects that depend on other edits.
