@@ -1,0 +1,12 @@
+# Decision experiments
+
+In Timelines, select an alternative and open **Find the best settings**. Each changed field spans its baseline and proposed values in equal intervals, rounded to integers. The result optimizes the final metric over that grid only. An optional limit checks a second metric at the last step. No settings change until you apply the result.
+
+For JavaScript, import optimizeTimeline from core/index.mjs. For the CLI, save the following object as JSON with timeline replaced by the contents of examples/timelines.json and run `node core/cli.mjs run search.json --summary`. MCP simstack_run accepts the same model.
+
+```js
+const search = { version: "search-1", timeline, branch: 1, direction: "max",
+  divisions: 1, guard: { metric: "town.water", test: "atLeast", limit: 75 } }
+```
+
+Branches are zero-based. The orchard example yields 33 fruit with 75 town water, up from 24 fruit. The unconstrained alternative yields 41 fruit.

@@ -3995,7 +3995,8 @@
         const alt = simulateGraph(revise(changes), "adaptive", checkpoint);
         return [...series.slice(0, fork + 1), ...alt.frames.map(read)];
       }
-      return { series, play };
+      const finish = changes => simulateGraph(revise(changes), "adaptive", checkpoint).ends.state;
+      return { series, play, finish };
     }
     function runTimelines(spec) {
       const { series, play } = prepareTimelines(spec);
@@ -4212,6 +4213,96 @@
         get(ref) {
           if (!entries.has(ref)) throw Error("Unknown module release.");
           return structuredClone(entries.get(ref));
+        },
+      };
+    }
+
+    // A finite Cartesian search with an optional second closing-balance constraint.
+    function optimizeTimeline(spec) {
+      const { timeline, branch, direction, divisions, guard } = spec;
+      if (
+        spec.version !== "search-1" ||
+        !["max", "min"].includes(direction) ||
+        !Number.isInteger(divisions) ||
+        divisions < 1 ||
+        divisions > 20 ||
+        !Number.isInteger(branch) ||
+        branch < 0
+      )
+        throw Error("Check search settings.");
+      const { finish } = prepareTimelines(timeline);
+      const { graph, metric, fork } = timeline;
+      const changes = timeline.branches[branch]?.changes;
+      if (!changes) throw Error("Choose an existing alternative.");
+      const slots = timelineFields(graph);
+      const read = (state, key) => {
+        const [id, k] = key.split(".");
+        return state[id][k];
+      };
+      if (
+        guard != null &&
+        (!["atLeast", "atMost"].includes(guard.test) ||
+          !Number.isSafeInteger(guard.limit) ||
+          !graph.entities.some((e) =>
+            Object.keys(e.attributes).some((k) => e.id + "." + k === guard.metric),
+          ))
+      )
+        throw Error("Check the constraint metric and limit.");
+      const axes = changes.map((c) => {
+        const start = slots.find((s) => s.rule === c.rule && s.field === c.field).value;
+        return [
+          ...new Set(
+            Array.from({ length: divisions + 1 }, (_, i) =>
+              Math.round(start + ((c.value - start) * i) / divisions),
+            ),
+          ),
+        ];
+      });
+      const count = axes.reduce((a, v) => a * v.length, 1);
+      const size = graph.entities.reduce((s, e) => s + Object.keys(e.attributes).length, 0);
+      if (
+        count > 1024 ||
+        count *
+          (graph.steps - fork) *
+          (size * (1 + graph.rules.filter((r) => r.goal).length) + graph.rules.length) >
+          3e6
+      )
+        throw Error("Use fewer divisions, changes or steps.");
+      const rows = [];
+      function walk(values) {
+        if (values.length < axes.length) {
+          for (const v of axes[values.length]) walk([...values, v]);
+          return;
+        }
+        const edits = changes.map((c, i) => ({ ...c, value: values[i] }));
+        const state = finish(edits);
+        const constraint = guard ? read(state, guard.metric) : null;
+        const feasible =
+          !guard || (guard.test === "atLeast" ? constraint >= guard.limit : constraint <= guard.limit);
+        rows.push({
+          edits,
+          score: read(state, metric),
+          constraint,
+          feasible,
+          changed: values.filter((v, i) => v !== axes[i][0]).length,
+        });
+      }
+      walk([]);
+      const valid = rows
+        .filter((r) => r.feasible)
+        .sort(
+          (a, b) =>
+            (direction === "max" ? b.score - a.score : a.score - b.score) || a.changed - b.changed,
+        );
+      return {
+        config: structuredClone(spec),
+        rows,
+        ends: {
+          metric,
+          tested: count,
+          feasible: valid.length,
+          baseline: rows[0],
+          best: valid[0] ?? null,
         },
       };
     }
@@ -7934,6 +8025,12 @@
      <input id="tCursor" aria-label="Inspect all timelines" type="range" min="0">
      <p id="tSummary"></p>
      <button id="tExplain"></button><div id="tDrivers" aria-live="polite"></div>
+     <details id="sPanel"><summary>Find the best settings</summary>
+     <p>Test values between baseline and the selected alternative. The objective is the final tracked outcome.</p>
+     <div class="tControls"><label>Objective<select id="sDir"><option value="max">Maximize</option><option value="min">Minimize</option></select></label><label>Divisions<input type="number" min="1" max="20" value="2" id="sGrid"></label></div>
+     <label>Protect another outcome<select id="sMetric"></select></label>
+     <div class="cRow"><select aria-label="Condition" id="sTest"><option value="atLeast">At least</option><option value="atMost">At most</option></select><input aria-label="Limit" type="number" id="sLimit" value="0"></div>
+     <button id="sRun">Search settings</button><div id="sResult" role="status"></div></details>
      </div>
      <p id="tNotice" role="status"></p>
      </div>
@@ -7954,6 +8051,7 @@
       function clearDrivers() {
         explain = null;
         $("tDrivers").replaceChildren();
+        $("sResult").replaceChildren();
         $("tExplain").disabled = !report;
         $("tExplain").textContent = "Rank changes · " + draft.branches[active].name;
       }
@@ -8236,6 +8334,7 @@
           ),
         );
         $("tMetric").value = draft.metric;
+        $("sMetric").replaceChildren(new Option("No constraint",""),...Array.from($("tMetric").options,o=>new Option(o.text,o.value)));
         $("tFork").max = draft.graph.steps - 1;
         $("tFork").value = draft.fork;
         edit();
@@ -8281,6 +8380,22 @@
       $("tEnd").onclick = () => {
         $("tCursor").value = report.config.graph.steps;
         inspect();
+      };
+      $("sPanel").oninput=()=>$("sResult").replaceChildren();
+      $("sRun").onclick=()=>{
+        const box=$("sResult");
+        try{
+          const guard=$("sMetric").value?{metric:$("sMetric").value,test:$("sTest").value,limit:$("sLimit").valueAsNumber}:null;
+          const result=optimizeTimeline({version:"search-1",timeline:draft,branch:active,direction:$("sDir").value,divisions:$("sGrid").valueAsNumber,guard});
+          const {metric,best,baseline,feasible,tested}=result.ends;
+          box.replaceChildren(element("p",feasible+" of "+tested+" combinations eligible · "+draft.branches[active].name));
+          if(!best){box.append(element("p","No tested combination met the constraint."));return}
+          box.append(element("h3",metric+" · "+baseline.score+" → "+best.score));
+          if(guard)box.append(element("p",guard.metric+" · "+baseline.constraint+" → "+best.constraint));
+          for(const c of best.edits)box.append(element("div",label(c)+" = "+c.value));
+          box.append(button("Use these settings","Use these settings",()=>{draft.branches[active].changes=structuredClone(best.edits);edit();compare()}),
+            button("Export search","Export search",()=>download(result,"SimStack-search.json")));
+        }catch(e){box.textContent=e.message}
       };
       $("tRun").onclick = compare;
       $("tSave").onclick = () => download(report, "SimStack-timelines.json");
