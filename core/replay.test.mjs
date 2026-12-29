@@ -27,3 +27,9 @@ test("zero loss has no relative score and short or missing histories fail", () =
   assert.throws(() => replayHistory({ ...spec, values: Array(160) }));
   assert.throws(() => replayHistory({ ...spec, penalty: 0 }));
 });
+test("selection cannot use the three unreleased months at the test boundary", () => {
+  const a = replayHistory(spec),
+    b = replayHistory({ ...spec, values: spec.values.map((x, i) => (i < 117 ? x : 999)) });
+  assert.deepEqual(a.selection, b.selection);
+  assert.deepEqual(a.rows[20].plans, b.rows[20].plans);
+});

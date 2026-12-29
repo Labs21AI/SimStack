@@ -4646,14 +4646,14 @@
         !Number.isInteger(start) ||
         start < 81 ||
         !Number.isInteger(split) ||
-        split - start < 12 ||
+        split - start < 15 ||
         values.length - split < 12 ||
         !Number.isFinite(penalty) ||
         penalty < 0.1 ||
         penalty > 20
       )
         throw Error(
-          "Expected monthly replay with positive data, 81 warm-up months, 12 selection and 12 test months, penalty 0.1–20.",
+          "Expected monthly replay with positive data, 81 warm-up months, 12 selection, 3 embargo and 12 test months, penalty 0.1–20.",
         );
     }
     function replayHistory(spec) {
@@ -4684,7 +4684,8 @@
           const costs = zero();
           for (const k of Object.keys(costs)) {
             costs[k] = capacityLoss(plans[k], values[t], penalty);
-            (t < split ? selection : state)[k] += costs[k];
+            if (t <= split - 4) selection[k] += costs[k];
+            if (t >= split) state[k] += costs[k];
           }
           rows.push({ t, knownThrough: t - 4, observed: values[t], plans, costs });
           return state;
