@@ -1,0 +1,7 @@
+{
+  "capacity": 100, "wear": 20, "recovery": 4,
+  "actors": [
+    {"id":"workshop","penalty":2,"arrivals":[80,80,50,50,30,15]},
+    {"id":"market","penalty":1,"arrivals":[70,60,40,30,25,20]}
+  ]
+}
