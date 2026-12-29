@@ -47,3 +47,17 @@ Changing the shortage penalty reruns both baseline selection and the planner. Me
 - Lookahead compares up to 27 three-month action sequences over the same 60 scenarios. Each scenario replays a contiguous block of historical forecast errors ending by the information cutoff. The three forecasts share the latest known growth ratio.
 
 The holdout was already inspected during the primary experiment. This second test is exploratory. Lookahead saves 8.44% against greedy (paired-year range −0.44% to +15.96%) and 2.81% against point (−2.16% to +5.65%). At 2.5% and 10% increments, savings against greedy remain positive (+9.19% and +3.01%) while savings against point turn negative (−2.65% and −1.03%). Longer planning is more promising here than adding forecast scenarios alone.
+
+## Explore in the builder
+
+Open Timelines → Historical evidence. The offline report uses the four frozen fixtures independently of the currently edited simulation. Choose a comparator, adjust the cost per shortage and, for the planning comparisons, set the monthly capacity change. A positive bar means lower cost. Export evidence saves the inputs, policy decisions, monthly losses and paired summaries as JSON.
+
+| Activity | Monthly vs selected rule | Three months vs greedy | Three months vs point |
+| --- | ---: | ---: | ---: |
+| Air travel | −1.48% | +10.28% | +1.98% |
+| Restaurants | +2.24% | +0.20% | −1.90% |
+| Housing | −1.34% | +2.15% | +3.80% |
+| Electric power | +13.39% | +21.12% | +7.34% |
+| Equal-weight mean | +3.20% | +8.44% | +2.81% |
+
+The first column has unconstrained monthly choices. The other two have 5% steps. All use the 3:1 cost assumption. The tests evaluate algorithms on historical proxies and do not measure an LLM or realized business savings.

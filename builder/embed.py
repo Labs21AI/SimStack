@@ -22,6 +22,12 @@ for variable, sample in [("districtExample", "economy"), ("cycleExample", "cycle
     j = updated.index(";\n", i)
     fixture = (page.parent.parent / f"examples/{sample}.json").read_text(encoding="utf8")
     updated = updated[:i] + json.dumps(json.loads(fixture)).replace("<", "\\u003c") + updated[j:]
+prefix = "    const historicalExamples = "
+i = updated.index(prefix) + len(prefix)
+j = updated.index(";\n", i)
+fixtures = [json.loads((page.parent.parent / "examples" / "history" / (key+".json")).read_text())
+            for key in ["ENPLANE", "MRTSSM7225USN", "HOUSTNSA", "IPG2211N"]]
+updated = updated[:i] + json.dumps(fixtures).replace("<","\\u003c") + updated[j:]
 if "--check" in sys.argv:
     if html != updated:
         raise SystemExit("Run python builder/embed.py to refresh the embedded engine")
