@@ -4,6 +4,16 @@ Download [SimStack.html](SimStack.html) with **Download raw file** and open it l
 The standalone file includes the model editor and runtime. No account, installation,
 provider key or network connection is required for simulations.
 
+## First run
+
+Choose **Run simulation** to see how many orders arrive. Change the routing policy
+and use **Compare both** to see what changed. The pencil edits the scenario.
+On phones, expand **Edit blocks, time & files** to adjust the model or save it.
+
+Open **Connected world ▾** next to SimStack to switch workspaces, compare outcomes
+or open a lab. The button shows your current workspace. **Templates** applies to
+that workspace. **Build with AI** stays available in the header.
+
 ## World graph
 
 Build a custom system from entities and conditional rules. Open World graph and choose Water or Audience. Select Edit with AI to revise a saved graph in chat, or work entirely offline with the visual editor. [See the graph guide](../docs/graph.md).

@@ -16,3 +16,11 @@ model assumptions and run the README checks. Keep inputs synthetic.
 For local experiments see the [extension guide](docs/runtime.md). To share feedback,
 [open a model issue](https://github.com/Labs21AI/SimStack/issues/new?template=model-feedback.md)
 with synthetic values and the observed behavior.
+
+## Builder design
+
+Keep the first run obvious. A new user should see the question, a working
+example and one primary action. Put specialized tools in the workspace chooser
+or beside the object they affect. When adding a control, explain which decision
+it helps someone make and check whether an existing control can serve that need.
+Preserve access to advanced workflows and verify the first run on a phone.

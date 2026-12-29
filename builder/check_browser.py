@@ -11,9 +11,34 @@ from playwright.sync_api import sync_playwright
 import launch
 
 
+def choose(page, tool):
+    page.click("#workspace")
+    page.click("#" + tool)
+    assert not page.is_visible("#switcher")
+
+
+def workspace_navigation(page):
+    page.set_viewport_size({"width": 375, "height": 812})
+    page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
+    assert not page.is_visible("#worldTools")
+    page.click("#toggleTools")
+    page.fill("#horizon", "12")
+    page.press("#horizon", "Tab")
+    page.click("#workspace")
+    page.keyboard.press("Escape")
+    assert page.evaluate("document.activeElement.id") == "workspace"
+    choose(page, "audience")
+    assert page.inner_text("#currentWorkspace") == "Social reach"
+    assert not page.is_visible("#question")
+    choose(page, "guided")
+    assert page.input_value("#horizon") == "12"
+    assert "12 days" in page.inner_text("#question")
+    page.set_viewport_size({"width": 1440, "height": 1080})
+
+
 def timelines(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
-    page.click("#timelineOpen")
+    choose(page, "timelineOpen")
     assert "+17" in page.inner_text("#tCards")
     page.select_option("#tPick","1")
     page.click("#tExplain")
@@ -52,14 +77,14 @@ def timelines(page):
     page.click("#gFork")
     assert page.input_value("#tFork")=="23"
     page.click("#close")
-    page.click("#graphOpen")
+    choose(page, "graphOpen")
     page.click("#gWater")
     page.click("#close")
 
 
 def graph_editor(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
-    page.click("#graphOpen")
+    choose(page, "graphOpen")
     page.click("#gRun")
     assert "fruit  24" in page.locator('[data-id="farm"]').text_content()
     assert "120 → 0" in page.inner_text("#gHistory")
@@ -140,7 +165,7 @@ def graph_editor(page):
 
 def financial_network(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
-    page.click("#capacityOpen")
+    choose(page, "capacityOpen")
     assert "265" in page.inner_text("#capCompare")
     page.fill("#cap_reserve", "0")
     page.click("#capForm button.primary")
@@ -166,7 +191,7 @@ def financial_network(page):
     page.click("#capForm button.primary")
     assert "Returns" not in page.inner_text("#capRead")
     page.click("#close")
-    page.click("#economy")
+    choose(page, "economy")
     page.click("#networkOpen")
     page.check("#n_securitize")
     page.check("#n_recovery")
@@ -192,7 +217,7 @@ def financial_network(page):
 
 def business_cycles(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
-    page.click("#economy")
+    choose(page, "economy")
     page.click("#cyclesOpen")
     assert "recovery confirmed Q19" in page.inner_text("#cStats")
     assert "338 and 305" in page.inner_text("#cStats")
@@ -219,7 +244,7 @@ def business_cycles(page):
 
 def economy(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
-    page.click("#economy")
+    choose(page, "economy")
     assert "$3,000" in page.inner_text("#eValue")
     page.get_by_label("Inspect Harbour Works").click()
     page.get_by_label("Inspect Payroll").click()
@@ -276,7 +301,7 @@ def chat_workspaces(page):
     assert "3,906 reached" in page.inner_text("#proposal")
     page.click("#clearChat")
     page.click("#close")
-    page.click("#expert")
+    choose(page, "expert")
     page.click("#chat")
     page.click("#copyWorkspace")
     page.get_by_text("Run preview", exact=True).click()
@@ -287,7 +312,7 @@ def chat_workspaces(page):
         ("guided", "Connected world", "dispatch", "delivered", 800),
         ("popButton", "People", "commuters", "served", 129436),
     ]:
-        page.click("#" + tab)
+        choose(page, tab)
         page.click("#chat")
         page.click("#copyWorkspace")
         page.get_by_text("Run preview", exact=True).click()
@@ -324,7 +349,7 @@ def offline(page):
     assert "17 min average wait" not in page.inner_text("#proposal")
     page.click("#clearChat")
     page.click("#close")
-    page.click("#experiment")
+    choose(page, "experiment")
     page.click("#sweep")
     assert "24 combinations" in page.inner_text("#labOut")
     with page.expect_download() as saved_experiment:
@@ -333,12 +358,12 @@ def offline(page):
     assert checked["check"]["selected"]["point"] == {"staff": 3, "price": 55}
     page.get_by_text("Review model", exact=True).click()
     page.get_by_text("Load selected into Advanced", exact=True).click()
-    page.click("#experiment")
+    choose(page, "experiment")
     assert page.input_value("#modelPick") == "current"
     page.click("#sweep")
     assert "3 combinations" in page.inner_text("#labOut")
     page.click("#close")
-    page.click("#describe")
+    choose(page, "describe")
     page.fill("#idea", "Budget for the next year")
     page.click("#promptCopy")
     assert "Budget for the next year" in page.input_value("#promptBox textarea")
@@ -350,8 +375,8 @@ def offline(page):
     assert page.is_hidden("#result")
     page.click("#run")
     assert page.evaluate("report.config.metric") == "cash"
-    page.click("#guided")
-    page.click("#popButton")
+    choose(page, "guided")
+    choose(page, "popButton")
     page.click("#run")
     assert page.evaluate("report.ends.served") == 129436
     page.fill("#personIndex", "27")
@@ -364,7 +389,7 @@ def offline(page):
     page.click("#newOption")
     page.set_input_files("#popFile", saved_population.value.path())
     page.wait_for_function('document.querySelectorAll(".option").length===3')
-    page.click("#guided")
+    choose(page, "guided")
     tip = page.get_by_role("button", name="Help: Routing", exact=True)
     tip.focus()
     assert page.locator(".bubble:visible").count() == 1
@@ -419,13 +444,13 @@ def offline(page):
     page.get_by_text("Open copy", exact=True).click()
     page.click("#run")
     assert page.evaluate("report.ends.delivered") == 1200
-    page.click("#guided")
+    choose(page, "guided")
     for i in range(3):
         page.click("#templates")
         page.locator("#body button").nth(i).click()
         page.click("#run")
         assert page.evaluate("report.history.length === world.steps + 1")
-    page.click("#expert")
+    choose(page, "expert")
     for index in range(6):
         page.click("#templates")
         page.locator("#body button").nth(index).click()
@@ -544,7 +569,7 @@ def local(page):
                 assert page.evaluate("m") == json.loads(sample)["model"]
                 page.reload()
             with patch.object(launch, "generate", return_value=sample) as generate:
-                page.click("#describe")
+                choose(page, "describe")
                 page.fill("#idea", "budget")
                 page.fill("#draftKey", "dummy-key")
                 page.click("#generateDraft")
@@ -578,6 +603,7 @@ if __name__ == "__main__":
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.set_default_timeout(5000)
+        workspace_navigation(page)
         timelines(page)
         graph_editor(page)
         financial_network(page)

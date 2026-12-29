@@ -640,35 +640,12 @@
         min-width: 42%;
       }
     }
-    #switcher,
-    #intro,
     #pieces,
     #links,
     .route {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-    }
-    #switcher {
-      margin: 0 0 18px;
-    }
-    #switcher button {
-      border-radius: 24px;
-      color: #b1bcc5;
-      background: transparent;
-    }
-    #switcher [aria-pressed="true"] {
-      background: #123129;
-      color: var(--mint);
-      border-color: #2e755e;
-    }
-    #intro {
-      margin: 0 0 18px;
-      color: #c7d3df;
-      font-size: 15px;
-    }
-    #question {
-      max-width: 78%;
     }
     #pieces .entry,
     #wire {
@@ -804,13 +781,6 @@
       }
     }
     @media (max-width: 740px) {
-      #switcher button {
-        font-size: 12px;
-        padding: 8px;
-      }
-      #question {
-        max-width: 100%;
-      }
       #map {
         grid-template-columns: 1fr;
         gap: 36px;
@@ -939,10 +909,6 @@
     #draftStatus {
       color: #ffd084;
     }
-    #switcher #describe {
-      color: var(--mint);
-      border-color: #327b61;
-    }
     dialog:has(#lab) {
       width: min(680px, 94vw);
     }
@@ -979,10 +945,6 @@
     #labOut button {
       margin: 6px 8px 0 0;
     }
-    #switcher #experiment {
-      color: var(--mint);
-    }
-    #switcher #chat {background:var(--mint);color:#071811;font-weight:700}
     dialog:has(#assistant) {width:min(660px,94vw)}
     #assistant {overflow-wrap:anywhere}
     #assistant summary {cursor:pointer;color:var(--mint)}
@@ -1082,6 +1044,35 @@
     #tDrivers tr>:first-child{width:48%;text-align:left}
     #tDrivers small{display:block;color:#a7bac9;margin-top:3px}
     #tDrivers td div{height:3px;border-radius:3px;margin:4px 0 0 auto}
+    #workspace, #chat {color:var(--mint); background:transparent}
+    #workspace:hover, #chat:hover {background:#122923}
+    #switcher {width:min(680px,94vw); max-height:88dvh}
+    .choices {display:grid; grid-template-columns:1fr 1fr; gap:8px}
+    #switcher h3 {margin:22px 0 10px}
+    .choices button {display:block; text-align:left; padding:12px 14px}
+    .choices small {display:block; font-weight:400; margin-top:3px}
+    .choices [aria-pressed=true] {background:#123129; color:var(--mint); border-color:#327b61}
+    .choices [aria-pressed=true]::before {content:"✓ "; float:right}
+    #question {margin:8px 0 0; font-size:15px; color:#bfced9}
+    .scenario {min-width:0; flex:1 1 420px}
+    #toggleTools {display:none}
+    #edit {border:0; background:transparent; color:var(--muted)}
+    .actions {flex-direction:column-reverse; gap:6px; font-size:12px}
+    #worldFiles {margin-top:18px; gap:8px}
+    #worldFiles button {flex:1}
+    @media(max-width:740px){
+      header {height:auto; padding-block:12px; flex-wrap:wrap; justify-content:space-between}
+      nav {width:100%; margin:0; gap:6px}
+      nav button {flex:auto; padding:9px 5px}
+      .actions {flex-direction:row}
+      .choices {grid-template-columns:1fr}
+      #switcher {padding:16px}
+      #worldFiles {margin-top:8px}
+      #toggleTools {display:flex; width:100%; justify-content:space-between; padding:12px}
+      #toggleTools::after {content:"+"}
+      #toggleTools[aria-expanded=true]::after {content:"−"}
+      #toggleTools[aria-expanded=false] + aside {display:none}
+    }
   </style>
   <header>
     <div class="brand">
@@ -1091,28 +1082,53 @@
         <path d="m1 20 14 7 14-7v3l-14 7-14-7Z" opacity=".4" /></svg
       >SimStack
     </div>
-    <span class="tag">/ &nbsp; Builder</span>
-    <nav><button id="templates">Templates</button><button id="settings">⚙︎ Settings</button></nav>
-  </header>
-  <main>
-    <div class="tag green">Simulation studio</div>
-    <div class="heading">
-      <div class="row">
-        <h1 id="title"></h1>
-        <button id="edit" aria-label="Edit scenario">✎</button>
-      </div>
-      <div class="row">
-        <span class="muted" id="mode">Local · No key required</span
-        ><button id="run" class="primary">▶︎ &nbsp;Run simulation</button>
-      </div>
-    </div>
-    <div id="switcher" aria-label="Workspace">
-      <button id="guided">◇ &nbsp; Connected world</button
-      ><button id="audience">◎ &nbsp; Social reach</button><button id="popButton">People</button
-      ><button id="expert">ƒ &nbsp; Advanced</button> <button id="describe">✦ Describe</button>
-      <button id="experiment">Experiments</button>
-      <button id="graphOpen">World graph</button><button id="timelineOpen">Timelines</button><button id="capacityOpen">Capacity lab</button><button id="economy">Economy</button>
+    <button id="workspace" aria-haspopup="dialog" aria-controls="switcher">
+      <span id="currentWorkspace">Connected world</span> ▾
+    </button>
+    <nav>
+      <button id="templates">Templates</button>
+      <button id="settings">Settings</button>
       <button id="chat">✦ Build with AI</button>
+    </nav>
+  </header>
+  <dialog id="switcher" aria-labelledby="workspaceTitle">
+    <div class="row">
+      <h2 id="workspaceTitle">Workspaces &amp; tools</h2>
+      <button id="dismissSwitcher" aria-label="Close workspace chooser">×</button>
+    </div>
+    <h3 class="tag">Build a model</h3>
+    <div class="choices">
+      <button id="guided">Connected world<small>Route resources between locations</small></button>
+      <button id="graphOpen">World graph<small>Link entities with rules and agents</small></button>
+      <button id="audience">Social reach<small>Track how a post spreads</small></button>
+      <button id="popButton">People<small>Explore how individuals adapt</small></button>
+      <button id="expert">Advanced<small>Write formulas and transfer rules</small></button>
+      <button id="describe">Describe<small>Draft a numerical model from text</small></button>
+    </div>
+    <h3 class="tag">Compare outcomes</h3>
+    <div class="choices">
+      <button id="timelineOpen">Timelines<small>Fork a world and explain differences</small></button>
+      <button id="experiment">Experiments<small>Test combinations of input values</small></button>
+    </div>
+    <h3 class="tag">Explore examples</h3>
+    <div class="choices">
+      <button id="capacityOpen">Capacity lab<small>Find bottlenecks in a workflow</small></button>
+      <button id="economy">Economy<small>Trace business cycles and financial shocks</small></button>
+    </div>
+  </dialog>
+  <main>
+    <div class="heading">
+      <div class="scenario">
+        <div class="row">
+          <h1 id="title"></h1>
+          <button id="edit" aria-label="Edit scenario" title="Edit scenario">✎</button>
+        </div>
+        <p id="question"></p>
+      </div>
+      <div class="row actions">
+        <span class="muted" id="mode">Local · No key required</span>
+        <button id="run" class="primary">▶︎ &nbsp;Run simulation</button>
+      </div>
     </div>
     <section id="population" hidden>
       <div class="layout">
@@ -1144,15 +1160,9 @@
       </div>
     </section>
     <section id="world">
-      <div id="intro" class="row spread">
-        <span id="question"></span>
-        <div class="row">
-          <button id="saveWorld">Save ↓</button><button id="openWorld">Import ↑</button
-          ><input type="file" id="worldFile" accept=".json" hidden />
-        </div>
-      </div>
       <div class="layout">
-        <aside>
+        <button id="toggleTools" aria-controls="worldTools" aria-expanded="false">Edit blocks, time &amp; files</button>
+        <aside id="worldTools">
           <h2>Add to world</h2>
           <p>Drag onto the map or tap.</p>
           <div id="pieces"></div>
@@ -1167,6 +1177,10 @@
               <option value="months">Month</option>
             </select></label
           >
+          <div id="worldFiles" class="row">
+            <button id="saveWorld">Save ↓</button><button id="openWorld">Import ↑</button>
+            <input type="file" id="worldFile" accept=".json" hidden />
+          </div>
         </aside>
         <section class="panel">
           <div class="bar">
@@ -1368,6 +1382,21 @@
   <script>
     "use strict";
     const $ = (id) => document.getElementById(id);
+    $("toggleTools").onclick = () => {
+      const toggle = $("toggleTools");
+      toggle.setAttribute("aria-expanded", toggle.getAttribute("aria-expanded") !== "true");
+    };
+    $("workspace").onclick = () => $("switcher").showModal();
+    // Close before the selected tool opens its own dialog.
+    $("switcher").addEventListener("click", (event) => {
+      if (event.target.closest("button")) $("switcher").close();
+    }, true);
+    $("switcher").addEventListener("click", (event) => {
+      if (event.target !== $("switcher")) return;
+      const {left, right, top, bottom} = $("switcher").getBoundingClientRect();
+      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom)
+        $("switcher").close();
+    });
     const platforms = {
       Facebook: ["f", "#3279ed", 1],
       Instagram: ["◎", "#ce4689", 1.15],
@@ -4645,14 +4674,19 @@
       if (screen === "social") socialTitle = $("title").textContent;
       screen = target;
       $("population").hidden = $("popReport").hidden = target !== "pop";
-      $("popButton").setAttribute("aria-pressed", target === "pop");
+      $("question").hidden = target !== "world";
+      // The pencil already opens world settings.
+      $("settings").hidden = target === "world";
       $("world").hidden = target !== "world";
       for (const [id, key] of [
+        ["popButton", "pop"],
         ["guided", "world"],
         ["audience", "social"],
         ["expert", "rules"],
-      ])
+      ]) {
         $(id).setAttribute("aria-pressed", target === key);
+        if (target === key) $("currentWorkspace").textContent = $(id).firstChild.textContent;
+      }
     }
     function showWorld() {
       showScreen("world");
