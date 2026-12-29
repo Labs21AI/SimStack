@@ -11,6 +11,7 @@ import {
   runCycle,
   runCapacity,
   runGraph,
+  runModule,
   runTimelines,
   timelineDrivers,
   compareGraphAgents,
@@ -23,7 +24,7 @@ import {
 
 // Only these bundled examples are readable. Callers supply inline data.
 const samples = new Map(
-  ["timelines", "resupply", "water", "attention", "fulfillment", "capacity", "network", "cycle", "economy", "reach", "queue", "draft", "commuters", "dispatch", "staffing"].map(
+  ["catchment","village","publisher","timelines", "resupply", "water", "attention", "fulfillment", "capacity", "network", "cycle", "economy", "reach", "queue", "draft", "commuters", "dispatch", "staffing"].map(
     (name) => {
       const data = JSON.parse(
         readFileSync(new URL("../examples/" + name + ".json", import.meta.url), "utf8"),
@@ -58,7 +59,7 @@ function register(name, description, inputSchema, run) {
 }
 register(
   "simstack_example",
-  "Get editable inputs. Use timelines for alternate futures, resupply for agents with memory, water or attention for editable entity graphs, fulfillment for linked processing stages, capacity for workloads, downtime and shared backups, network for housing and bank failures, cycle for endogenous recessions and recovery, economy for nested company cash flows, reach for social channels, draft for numerical Monte Carlo, queue for service lines, commuters for populations, dispatch for logistics or staffing for an experiment.",
+  "Get editable inputs. Use catchment, village or publisher for reusable modules, timelines for alternate futures, resupply for agents with memory, water or attention for editable entity graphs, fulfillment for linked processing stages, capacity for workloads, downtime and shared backups, network for housing and bank failures, cycle for endogenous recessions and recovery, economy for nested company cash flows, reach for social channels, draft for numerical Monte Carlo, queue for service lines, commuters for populations, dispatch for logistics or staffing for an experiment.",
   { name: z.enum([...samples.keys()]) },
   ({ name }) => ({
     tool: name === "staffing" ? "simstack_experiment" : "simstack_run",
@@ -76,6 +77,7 @@ register(
         return { metric: model.metric, terminal: r.path.at(-1), means: r.ends };
       }
       case "timelines-1": return runTimelines(model).ends;
+      case "module-1": return runModule(model).ends;
       case "graph-1": return runGraph(model).ends;
       case "capacity-1": return runCapacity(model).ends;
       case "network-1":
@@ -94,7 +96,7 @@ register(
         return runWorldModel(model).ends;
       default:
         throw Error(
-          "Expected version 1, timelines-1, graph-1, capacity-1, network-1, cycle-1, economy-1, social-1, queue-1, population-1 or world-1.",
+          "Expected version 1, module-1, timelines-1, graph-1, capacity-1, network-1, cycle-1, economy-1, social-1, queue-1, population-1 or world-1.",
         );
     }
   },

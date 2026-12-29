@@ -12,6 +12,7 @@ import {
   runCycle,
   runCapacity,
   runGraph,
+  runModule,
   runTimelines,
   timelineDrivers,
   compareGraphAgents,
@@ -56,6 +57,10 @@ function main([command, file, ...args]) {
   if (command === "explain") {
     if (demand !== undefined) throw Error("Demand traces apply only to worlds");
     result = timelineDrivers(data, branch)(step);
+  } else if (data.version === "module-1") {
+    if(command==="compare"||demand!==undefined)throw Error("Use run or validate with a module.");
+    const run=runModule(data);
+    result=summary?run.ends:run;
   } else if (data.version === "timelines-1") {
     if (demand !== undefined) throw Error("Demand traces apply only to worlds");
     const run = runTimelines(data);

@@ -1,0 +1,73 @@
+{
+  "version": "module-1",
+  "id": "catchment",
+  "release": "1.0.0",
+  "name": "Water utility",
+  "description": "Rain enters a reservoir. Pumps move water to the distribution tank before external deliveries.",
+  "graph": {
+    "version": "graph-1",
+    "steps": 20,
+    "entities": [
+      {
+        "id": "source",
+        "name": "Reservoir",
+        "attributes": {
+          "water": 90
+        },
+        "x": 4,
+        "y": 45
+      },
+      {
+        "id": "tank",
+        "name": "Distribution tank",
+        "attributes": {
+          "water": 20
+        },
+        "x": 95,
+        "y": 45
+      }
+    ],
+    "rules": [
+      {
+        "kind": "increase",
+        "amount": 9,
+        "attribute": "water",
+        "watch": "water",
+        "minimum": 0,
+        "from": "source",
+        "to": "source"
+      },
+      {
+        "kind": "transfer",
+        "amount": 12,
+        "attribute": "water",
+        "watch": "water",
+        "minimum": 0,
+        "from": "source",
+        "to": "tank"
+      }
+    ]
+  },
+  "settings": [
+    {
+      "key": "rain",
+      "label": "Rainfall per step",
+      "rule": 0,
+      "field": "amount"
+    },
+    {
+      "key": "pump",
+      "label": "Pump limit",
+      "rule": 1,
+      "field": "amount"
+    }
+  ],
+  "ports": [
+    {
+      "key": "supply",
+      "entity": "tank",
+      "attribute": "water",
+      "direction": "out"
+    }
+  ]
+}
