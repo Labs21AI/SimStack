@@ -36,3 +36,17 @@ Generate the two tasks with `node examples/history/agent.mjs plain` and `node ex
 Reproduce the recorded pilot with `node examples/history/agent.mjs score examples/history/pilot.json`. The coding assistant selected plain sequences before viewing the rankings, then adopted every top-ranked sequence before scoring. This was a single shared context, with the model already familiar with the study. Four decisions changed. One improved, three worsened, and fourteen tied. Aggregate normalized cost declined from 1511.01 to 1486.01 (1.65%). The assisted arm exactly matched the mechanical planner. One large gain outweighed three losses. No independent model comparison or equal-compute claim is justified.
 
 For independent calls, use compareAgents(series, decide) in core/agent-benchmark.mjs. Supply a callback that returns a three-letter plan. Give each request a fresh context with identical instructions, model and output limit. Keep a separate log of input tokens, fees and inference settings. Assisted inputs are longer. The harness alternates arm order, rejects invalid actions, withholds outcomes and returns both answer arrays for replay. No provider credentials are required for offline scoring.
+
+## Reserved result
+
+Run `node examples/history/validation.mjs`. All first four eligible series qualified. No exclusions or substitutions. The monthly unadjusted Federal Reserve Board production indexes (2022 = 100) are [food](https://fred.stlouisfed.org/series/IPG311N), [paper](https://fred.stlouisfed.org/series/IPG322N), [chemicals](https://fred.stlouisfed.org/series/IPG325N) and [primary metals](https://fred.stlouisfed.org/series/IPG331N). The fixtures retain source dates and span January 2005 through December 2025.
+
+**The primary test failed.** Mean savings were −1.28%, with a paired-year range of −2.79% to 0.00%. In 333 of 336 sector-months the three-month and one-month planners selected exactly the same capacity. In primary metals in March, April and May 2021, the longer plan chose one increment less while both plans were already below observed production. Each month added 14.99 modeled cost units. The three other sectors tied.
+
+| Panel | Three months vs one month | Three months vs single forecast | Monthly vs selected rule |
+| --- | ---: | ---: | ---: |
+| Original four | +8.44% | +2.81% | +3.20% |
+| Expansion five | −0.06% | −2.37% | −2.23% |
+| Reserved four | −1.28% | −4.41% | −0.16% |
+
+The 13 series are distinct activity proxies with shared time periods. This is an internal replication across datasets, with no independent reviewer or untouched future period. The policies do not change actual production. The results suggest measuring how often a planning tool changes decisions before claiming value from its additional work.
