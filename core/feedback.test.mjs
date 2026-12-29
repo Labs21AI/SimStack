@@ -37,3 +37,25 @@ test("a late sunk cost is not refunded at the end of the horizon",()=>{
   const project={start:5,delay:2,units:40,price:120,disruption:0};
   assert.equal(runFeedback({...spec,project}).ends.cost,runFeedback(spec).ends.cost+120);
 });
+
+const auction={...spec,allocation:"auction",actors:spec.actors.map((a,i)=>({
+  ...a,budget:300,bid:i+1,ceiling:5
+}))};
+test("private scarcity responses, spending limits and treasury reconcile",()=>{
+  const {frames,ends}=runFeedback(auction);
+  assert.deepEqual(frames[0].grants,[30,70]);
+  assert.deepEqual(frames[1].offers,[2,2]);
+  assert.equal(ends.treasury+ends.wallets[0]+ends.wallets[1],600);
+  for (const f of frames) {
+    assert.ok(f.wallets.every(x=>x>=0));
+    f.grants.forEach((g,i)=>assert.equal(f.payments[i],g*f.offers[i]));
+  }
+  assert.equal(ends.cost,frames.reduce((s,f)=>s+f.loss,0));
+});
+test("a broke bidder cannot spend another actor's credits",()=>{
+  const zero=structuredClone(auction);
+  zero.actors[1].budget=0;
+  assert.equal(runFeedback(zero).frames[0].grants[1],0);
+  zero.actors[0].ceiling=0;
+  assert.throws(()=>runFeedback(zero));
+});
