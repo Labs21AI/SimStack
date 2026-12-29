@@ -25,3 +25,4 @@ export { timelineDrivers } from "./drivers.mjs";
 export { validateModule, instantiateModule, runModule, moduleCatalog } from "./modules.mjs";
 export { compileHierarchy, runHierarchy } from "./hierarchy.mjs";
 export { optimizeTimeline } from "./search.mjs";
+export { sampleFutures } from "./futures.mjs";
