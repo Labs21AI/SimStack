@@ -101,4 +101,4 @@ function auditRamps(series, rate = 0.05) {
     domains: runs.map((r, i) => ({ id: series[i].id, ...r.ends })),
   };
 }
-export { compareRamps, auditRamps };
+export { compareRamps, auditRamps, futureBlocks };
