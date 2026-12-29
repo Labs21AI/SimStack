@@ -22,3 +22,9 @@ Run `node examples/history/horizons.mjs`. Hold scenarios and action size fixed. 
 | Reset, both groups | 0% | 0% |
 
 Expansion mean monthly savings against selected simple rules were −2.23%. Three-month scenario planning saved −2.37% against the three-month single forecast. These results motivate testing a shorter horizon. Two months is exploratory and does not replace the frozen primary endpoint.
+
+## Trace delayed effects
+
+`node examples/history/cascade.mjs` sends an extra ten units through a synthetic five-link fulfillment chain. Without reserves the first delivery difference is on tick five. With fifty units in store the difference moves to tick six. Each transfer can only use inventory available at the start of its tick.
+
+Use traceAllocation in core/cascade.mjs with a graph, entity ID, attribute, pair of opening quantities and outcome. The result separates shortest rule distance, first changed tick and actual differences. Distance is structural. Shared constraints, cycles and inactive edges can alter when or whether a difference appears. This demonstration verifies mechanics only.
