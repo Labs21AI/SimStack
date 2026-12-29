@@ -4439,6 +4439,79 @@
         ends: { tick: frame.tick, state: frame.state, limited },
       };
     }
+    function calibrateGraph(spec) {
+      const { version, graph, metric, observations, holdout, rule, min, max } = spec;
+      validateGraph(graph);
+      if (
+        version !== "calibration-1" ||
+        !Array.isArray(observations) ||
+        observations.length > 365 ||
+        ![...observations].every((x) => Number.isFinite(x) && x >= 0 && x <= 1e14) ||
+        !Number.isInteger(holdout) ||
+        holdout < 1 ||
+        observations.length - holdout < 2
+      )
+        throw Error("Use at least two training observations and one held-out value, up to 365 steps.");
+      if (
+        !graph.entities.some((e) => Object.keys(e.attributes).some((k) => e.id + "." + k === metric)) ||
+        !Number.isInteger(rule) ||
+        !graph.rules[rule]
+      )
+        throw Error("Choose a metric and a rule.");
+      if (
+        !Number.isInteger(min) ||
+        !Number.isInteger(max) ||
+        min < 0 ||
+        max > 100000 ||
+        max < min ||
+        max - min > 100
+      )
+        throw Error("Choose up to 101 consecutive integer amounts.");
+      const [id, k] = metric.split("."),
+        split = observations.length - holdout;
+      const model = structuredClone(graph);
+      if (
+        (max - min + 1) *
+          split *
+          (graph.rules.length +
+            graph.entities.length * (1 + graph.rules.filter((r) => r.goal).length)) >
+        500000
+      )
+        throw Error("Reduce range or series length.");
+      function predict(amount, steps) {
+        model.steps = steps;
+        model.rules[rule].amount = amount;
+        return runGraph(model).frames.map((f) => f.state[id][k]);
+      }
+      function mae(values, start = 0) {
+        return (
+          values.reduce((sum, v, i) => sum + Math.abs(v - observations[i + start]), 0) / values.length
+        );
+      }
+      let amount = min,
+        trainMAE = Infinity,
+        ties = 0;
+      for (let n = min; n <= max; n++) {
+        const error = mae(predict(n, split));
+        if (error < trainMAE) {
+          trainMAE = error;
+          amount = n;
+          ties = 1;
+        } else if (error === trainMAE) ties++;
+      }
+      const predicted = predict(amount, observations.length);
+      const holdoutMAE = mae(predicted.slice(split), split);
+      const naiveMAE = mae(Array(holdout).fill(observations[split - 1]), split);
+      const originalMAE = mae(
+        predict(graph.rules[rule].amount, observations.length).slice(split),
+        split,
+      );
+      return {
+        config: structuredClone(spec),
+        predicted,
+        ends: { metric, amount, split, ties, trainMAE, holdoutMAE, naiveMAE, originalMAE },
+      };
+    }
 
     // Flatten once. Only leaf entities hold quantities. Ancestors are read-only sums.
     function compileHierarchy(spec) {
@@ -7643,7 +7716,15 @@
      <div class="cRow"><button id="gAdd">+ Entity</button><button id="gLink">Connect</button><button id="gUndo">Undo</button><b id="gHint"></b></div>
      <div id="gCanvas" aria-label="Entity map"></div>
      <div class="cRow"><label>Steps <input type="number" id="gSteps" min="1" max="365" required></label><button class="primary" id="gRun">Run simulation</button><button id="gFork">Branch here</button><b id="gTick"></b></div>
-     <details id="longPanel"><summary>Long runs &amp; checkpoints</summary>
+     <details id="fitPanel"><summary>Check against historical data</summary>
+<p>Paste one observation per step, starting after step 1. We fit one rule amount on earlier data and test it on the last values.</p>
+<label>Outcome<select id="fitMetric"></select></label><label>Rule<select id="fitRule"></select></label>
+<label>Observations<textarea id="fitData" placeholder="6, 12, 18, 24, 30, 36"></textarea></label>
+<label>Keep last values for testing<input type="number" id="fitTail" value="2"></label>
+<label>Minimum amount<input type="number" id="fitMin" value="1"></label>
+<label>Maximum amount<input type="number" id="fitMax" value="10"></label>
+<button id="fitRun">Fit and test</button><div id="fitResult" role="status"></div></details>
+<details id="longPanel"><summary>Long runs &amp; checkpoints</summary>
 <p>Use saved graph settings. Resume a checkpoint with the same graph. Only the last step is retained.</p>
 <label>Additional steps<input id="longSteps" type="number" value="1000"></label>
 <button id="longStart">Start fresh</button><button id="longResume">Resume file</button>
@@ -7680,6 +7761,10 @@
           undo.push(structuredClone(c));
           if (undo.length > 30) undo.shift();
         }
+        $("fitResult").replaceChildren();
+        $("fitMetric").replaceChildren(...next.entities.flatMap(e=>Object.keys(e.attributes).map(k=>new Option(e.id+"."+k,e.id+"."+k))));
+        $("fitRule").replaceChildren(...next.rules.map((r,i)=>new Option((i+1)+" · "+r.from+" → "+r.to+" · "+r.attribute,i)));
+        $("fitData").value="";
         $("longResult").replaceChildren();
         graphDraft = c = structuredClone(next);
         selected = lookup(id) ? id : c.entities[0].id;
@@ -8096,6 +8181,20 @@
             draw();
           }
         }
+      };
+      $("fitPanel").oninput=()=>$("fitResult").replaceChildren();
+      $("fitRun").onclick=()=>{
+        const box=$("fitResult");
+        try{
+          const observations=$("fitData").value.trim().split(/,|\r?\n/).map(v=>v.trim()?Number(v):NaN);
+          const result=calibrateGraph({version:"calibration-1",graph:c,metric:$("fitMetric").value,rule:$("fitRule").selectedIndex,observations,holdout:$("fitTail").valueAsNumber,min:$("fitMin").valueAsNumber,max:$("fitMax").valueAsNumber});
+          const r=result.ends;
+          box.replaceChildren(element("h3","Fitted amount "+r.amount+(r.ties>1?" · "+r.ties+" tied settings":"")),
+            element("p","Mean absolute error · lower is better"),
+            element("p","Training "+fmt(r.trainMAE)+" · Held out "+fmt(r.holdoutMAE)),
+            element("p","On the same test steps · Original "+fmt(r.originalMAE)+" · Last observation "+fmt(r.naiveMAE)),
+            button("Export fit","Export fit",()=>download(result,"SimStack-calibration.json")));
+        }catch(e){box.textContent=e.message}
       };
       function longRun(checkpoint){
         const box=$("longResult");

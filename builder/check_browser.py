@@ -142,6 +142,12 @@ def graph_editor(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
     page.click("#graphOpen")
     page.click("#gRun")
+    page.click("#fitPanel summary")
+    page.select_option("#fitMetric","town.water")
+    page.fill("#fitData","6,12,18,24,30,36")
+    page.click("#fitRun")
+    assert "Fitted amount 6" in page.inner_text("#fitResult"),page.inner_text("#fitResult")
+    page.click("#fitPanel summary")
     page.click("#longPanel summary")
     page.click("#longStart")
     with page.expect_download() as saved:
