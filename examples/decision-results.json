@@ -1,0 +1,166 @@
+{
+  "sklearn": "1.8.0",
+  "numpy": "2.3.5",
+  "combined": {
+    "actual": {
+      "savings": 0.001040556033550133,
+      "totals": [
+        3313613,
+        3310165
+      ],
+      "interval": [
+        -0.0014737705118768318,
+        0.0037313368432499738
+      ]
+    },
+    "shifted": {
+      "savings": 0.001505802109068033,
+      "totals": [
+        5502051,
+        5493766
+      ],
+      "interval": [
+        -0.00028864854884872446,
+        0.003385262621069353
+      ]
+    }
+  },
+  "study": {
+    "short build": {
+      "count": 1250,
+      "changed": 39,
+      "actual": {
+        "total": {
+          "plain": 378285,
+          "assisted": 374728,
+          "planner": 380891,
+          "constant": 573547
+        },
+        "savings": 0.009402963374175566,
+        "interval": [
+          -0.004600852970971514,
+          0.024290667279846734
+        ],
+        "better": 22,
+        "worse": 16
+      },
+      "shifted": {
+        "total": {
+          "plain": 1057834,
+          "assisted": 1056769,
+          "planner": 1102285,
+          "constant": 1091692
+        },
+        "savings": 0.0010067742197735763,
+        "interval": [
+          -0.006157303489774635,
+          0.008170906024426113
+        ],
+        "better": 20,
+        "worse": 19
+      }
+    },
+    "delayed build": {
+      "count": 1250,
+      "changed": 41,
+      "actual": {
+        "total": {
+          "plain": 575466,
+          "assisted": 574248,
+          "planner": 568957,
+          "constant": 614995
+        },
+        "savings": 0.0021165455474345674,
+        "interval": [
+          -0.004731097398825951,
+          0.009707193956654358
+        ],
+        "better": 21,
+        "worse": 20
+      },
+      "shifted": {
+        "total": {
+          "plain": 1265812,
+          "assisted": 1259592,
+          "planner": 1274513,
+          "constant": 1246772
+        },
+        "savings": 0.004913841865932689,
+        "interval": [
+          0.0008845595693541764,
+          0.008960688783146868
+        ],
+        "better": 29,
+        "worse": 12
+      }
+    },
+    "wear": {
+      "count": 1250,
+      "changed": 29,
+      "actual": {
+        "total": {
+          "plain": 1028812,
+          "assisted": 1030317,
+          "planner": 1024063,
+          "constant": 1058564
+        },
+        "savings": -0.0014628522995454585,
+        "interval": [
+          -0.0062041674344343435,
+          0.003593588488720915
+        ],
+        "better": 12,
+        "worse": 17
+      },
+      "shifted": {
+        "total": {
+          "plain": 1472508,
+          "assisted": 1472054,
+          "planner": 1489632,
+          "constant": 1465557
+        },
+        "savings": 0.0003083175099897195,
+        "interval": [
+          -0.002955671852846775,
+          0.003755703608336115
+        ],
+        "better": 14,
+        "worse": 15
+      }
+    },
+    "competition": {
+      "count": 1250,
+      "changed": 12,
+      "actual": {
+        "total": {
+          "plain": 1331050,
+          "assisted": 1330872,
+          "planner": 1333286,
+          "constant": 1338317
+        },
+        "savings": 0.00013372901093122724,
+        "interval": [
+          -0.0009107076903753952,
+          0.0011235130684245974
+        ],
+        "better": 7,
+        "worse": 5
+      },
+      "shifted": {
+        "total": {
+          "plain": 1705897,
+          "assisted": 1705351,
+          "planner": 1716972,
+          "constant": 1699527
+        },
+        "savings": 0.0003200662173624691,
+        "interval": [
+          -0.0011044864215984328,
+          0.001751297724377737
+        ],
+        "better": 8,
+        "worse": 4
+      }
+    }
+  }
+}

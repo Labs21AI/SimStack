@@ -27,3 +27,20 @@ The policies agreed in all six comparisons. Both built ahead of the March 2020 a
 ## Next evaluation protocol
 
 Use 1,250 fresh synthetic demand paths per condition, with the same paths across four levels. Start with immediate capacity (one tick of delay, no disruption), then add construction disruption and delay, then wear, then competition. Choose hold or build. Fit equal-sized tree ensembles on separate synthetic paths with and without forecast simulation costs. The primary score is the relative reduction in total held-out cost against the unaided ensemble within each level. Also report the unlearned simulator decision, a training-selected constant action, and choice changes. Test robustness to shifted demand and mechanism mismatch. No training on historical window outcomes. These tests measure utility in constructed worlds only.
+
+## Results and reproduction
+
+Run `python examples/decision-study.py` from the repository root with Node 20+, NumPy and scikit-learn installed. The recorded run used Python 3.12, NumPy 2.3.5 and scikit-learn 1.8.0. Append `--rows` to inspect decisions and losses (0 holds, 1 builds). See [machine-readable results](../examples/decision-results.json). The optional study does not add dependencies to the JS runtime.
+
+Each condition fits two separate 64-tree ExtraTrees regressors on 1,500 cases and tests on 1,250 fresh cases. Both predict the difference between holding and building over eight ticks. Both see the same initial parameters, projected arrivals and aggregate demand features. The assisted model also sees projected costs from running both actions on the forecast. These features require extra computation. Neither model sees the realized shocks before acting. The standalone planner picks the lower simulated cost. The constant policy takes the better action on average in training.
+
+| Condition | Changes out of 1,250 | Lower cost | Higher cost | Savings | Shifted savings |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One-tick build | 39 | 22 | 16 | +0.94% | +0.10% |
+| Longer delay and disruption | 41 | 21 | 20 | +0.21% | +0.49% |
+| Add wear | 29 | 12 | 17 | −0.15% | +0.03% |
+| Add competing bidders | 12 | 7 | 5 | +0.01% | +0.03% |
+
+A changed decision can tie on cost. Across all conditions the assisted model reduced total modeled cost from 3,313,613 to 3,310,165, or 0.10%. The paired 95% bootstrap range was −0.15% to +0.37%. Shifted savings were 0.15% (−0.03% to +0.34%). The pooled ratio weights costlier conditions more. Resampling draws 1,250 paths with replacement 2,000 times, keeping all four conditions together. It holds trained models fixed.
+
+Training and test share a synthetic generator with different seeds. Realized arrivals include common and individual noise. The shifted run reuses decisions but adds a 35% upward or downward shock from tick two, halves wear and adds one construction tick. These are internal machine-learning experiments. The benchmark does not evaluate a language model, equal compute, or independently observed business decisions. More complexity did not produce a reliable gain. Future studies should include more than two feasible actions and measure how often a forecast changes the optimal choice.
