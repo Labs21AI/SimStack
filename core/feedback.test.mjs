@@ -23,3 +23,17 @@ test("a quiet period restores capacity and malformed inputs fail",()=>{
   assert.throws(()=>runFeedback({...spec,actors:[spec.actors[0],spec.actors[0]]}));
   assert.throws(()=>runFeedback({...spec,wear:101}));
 });
+
+test("a commitment charges once, interrupts service and comes online after the delay",()=>{
+  const project = {start:1,delay:2,units:40,price:120,disruption:5};
+  const r = runFeedback({...spec,project});
+  assert.deepEqual(r.frames[0],runFeedback(spec).frames[0]);
+  assert.deepEqual(r.frames.map(f=>f.installed),[100,100,100,140,140,140]);
+  assert.equal(r.frames[1].available,89);
+  assert.equal(r.ends.cost,r.frames.reduce((s,f)=>s+f.loss,0)+120);
+  assert.throws(()=>runFeedback({...spec,project:{...project,delay:0}}));
+});
+test("a late sunk cost is not refunded at the end of the horizon",()=>{
+  const project={start:5,delay:2,units:40,price:120,disruption:0};
+  assert.equal(runFeedback({...spec,project}).ends.cost,runFeedback(spec).ends.cost+120);
+});
