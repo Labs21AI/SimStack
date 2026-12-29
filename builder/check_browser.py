@@ -85,6 +85,17 @@ def timelines(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
     page.click("#timelineOpen")
     assert "+17" in page.inner_text("#tCards")
+    page.click("#historyOpen")
+    assert "+3.20%" in page.inner_text("#historyResult")
+    page.select_option("#historyMode","vsGreedy")
+    assert "+8.44%" in page.inner_text("#historyResult")
+    page.select_option("#historyMode","vsPoint")
+    page.select_option("#historyRate",".025")
+    assert "-2.65%" in page.inner_text("#historyResult")
+    with page.expect_download() as evidence:
+        page.click("#historyExport")
+    assert len(json.loads(evidence.value.path().read_text())["reports"])==4
+    page.click("#historyBack")
     page.click("#pilotPanel summary")
     page.click("#pilotLocal")
     assert "Fixed choices" in page.inner_text("#pilotResult")
