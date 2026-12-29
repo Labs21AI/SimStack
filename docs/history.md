@@ -29,3 +29,11 @@ Run `node examples/history/run.mjs` for costs by plan or append `--json` for all
 | Power generation, transmission and distribution | [Federal Reserve Board](https://fred.stlouisfed.org/data/IPG2211N) | Production index, 2022 = 100 |
 
 Source snapshot retrieved December 29, 2026. Each fixture records the source update date. These are revised national aggregates, not original publication vintages. Sales reflect prices as well as volumes. Observed production may already reflect supply constraints. The replay assumes decisions do not affect the recorded activity.
+
+## Sensitivity and uncertainty
+
+Run `node examples/history/run.mjs --audit`. Positive scores indicate lower modeled cost. For 2019–25 the equal-weight score is +3.20%. Air travel scores −1.48%, restaurants +2.24%, housing −1.34% and power +13.39%. Removing power leaves −0.19%.
+
+Resample seven complete test years with replacement 2,000 times (seed 2026), keeping policies and all four domains together. The middle 95% ranges from −2.44% to +8.61%. This descriptive range conditions on the fitted plans and lacks information about cross-year dependence. Seven annual blocks provide limited evidence. Removing a year drops its costs only and leaves later learning intact.
+
+Changing the shortage penalty reruns both baseline selection and the planner. Mean savings at penalties 1, 2, 3 and 5 are −12.76%, −0.66%, +3.20% and +1.72%. The primary comparison remains 3. These results do not support a general improvement claim.
