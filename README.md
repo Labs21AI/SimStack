@@ -1,6 +1,7 @@
 # SimStack
 
 [Historical decision benchmark](docs/history.md) · Open **Timelines → Historical evidence** or replay four US activity series with `node examples/history/run.mjs`.
+[Replication results](docs/replication.md) · See where planning helped, tied or cost more across 13 activity series.
 
 An open-source simulation framework for AI agents and humans to explore possible futures, evaluate decisions and optimize outcomes.
 
