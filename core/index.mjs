@@ -32,3 +32,4 @@ export { runAutopilot, runDecisionAgent } from "./autopilot.mjs";
 export { replayHistory } from "./replay.mjs";
 export { auditHistory } from "./robust.mjs";
 export { compareRamps, auditRamps } from "./ramp.mjs";
+export { runFeedback } from "./feedback.mjs";
