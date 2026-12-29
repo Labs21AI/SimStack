@@ -1,0 +1,32 @@
+{
+  "version": "autopilot-1",
+  "direction": "max",
+  "rounds": 2,
+  "timeline": {
+    "version": "timelines-1",
+    "metric": "shop.parts",
+    "fork": 0,
+    "graph": {
+      "version": "graph-1",
+      "steps": 2,
+      "entities": [
+        {"id":"shop","name":"Workshop","x":50,"y":50,"attributes":{"stock":3,"parts":0}}
+      ],
+      "rules": [
+        {"from":"shop","to":"shop","kind":"increase","attribute":"parts","amount":3,"watch":"stock","minimum":2},
+        {"from":"shop","to":"shop","kind":"decrease","attribute":"stock","amount":2,"watch":"stock","minimum":2}
+      ]
+    },
+    "branches": [
+      {
+        "name":"Small batch",
+        "changes":[
+          {"rule":0,"field":"amount","value":2},
+          {"rule":0,"field":"minimum","value":1},
+          {"rule":1,"field":"amount","value":1},
+          {"rule":1,"field":"minimum","value":1}
+        ]
+      }
+    ]
+  }
+}

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -34,6 +35,21 @@ test(
       queue.arguments.model.servers = 3;
       assert.equal((await call(queue.tool, queue.arguments)).meanWait, 5.6);
       const timelines=(await sample("timelines")).arguments;
+      const history = timelines.model;
+      const experiments = [
+        {version:"search-1",timeline:history,branch:1,direction:"max",divisions:1},
+        {version:"futures-1",timeline:history,branch:1,input:"lake.water",min:80,max:160,seed:42,trials:2000},
+        {version:"persistent-1",graph:history.graph,steps:500},
+        {version:"calibration-1",graph:history.graph,rule:0,metric:"town.water",observations:[6,12,18,24],holdout:1,min:1,max:10},
+        {version:"autopilot-1",timeline:history,rounds:2,direction:"max"},
+      ];
+      for (const experiment of experiments) {
+        const cli = fileURLToPath(new URL("../core/cli.mjs", import.meta.url));
+        const summary = execFileSync(process.execPath, [cli,"run","-","--summary"], {
+          input: JSON.stringify(experiment), encoding:"utf8",
+        });
+        assert.deepEqual(await call("simstack_run",{model:experiment}),JSON.parse(summary));
+      }
       const paths=await call("simstack_compare",timelines);
       assert.deepEqual(paths,await call("simstack_run",timelines));
       assert.equal(paths.paths.length,3);

@@ -3996,7 +3996,7 @@
         return [...series.slice(0, fork + 1), ...alt.frames.map(read)];
       }
       const finish = changes => simulateGraph(revise(changes), "adaptive", checkpoint).ends.state;
-      return { series, play, finish };
+      return { series, play, finish, revise, checkpoint };
     }
     function runTimelines(spec) {
       const { series, play } = prepareTimelines(spec);
@@ -4511,6 +4511,95 @@
         predicted,
         ends: { metric, amount, split, ties, trainMAE, holdoutMAE, naiveMAE, originalMAE },
       };
+    }
+
+    // All policies receive the same simulated menu. Only one interval is committed.
+    function* planIntervals(spec) {
+      const { version, timeline, direction, rounds } = structuredClone(spec);
+      if (
+        version !== "autopilot-1" ||
+        !["min", "max"].includes(direction) ||
+        !Number.isInteger(rounds) ||
+        rounds < 1 ||
+        rounds > 8
+      )
+        throw Error("Choose a direction and 1–8 decisions.");
+      const { series, play, revise, checkpoint } = prepareTimelines(timeline);
+      const { fork, graph, metric, branches } = timeline;
+      if (rounds > graph.steps - fork) throw Error("Choose no more decisions than remaining steps.");
+      const [id, k] = metric.split(".");
+      const read = (f) => f.state[id][k];
+      const actions = [{ name: "Baseline", changes: [] }, ...branches];
+      let prior = checkpoint;
+      const values = series.slice(0, fork + 1),
+        decisions = [];
+      for (let i = 1; i <= rounds; i++) {
+        const through = fork + Math.ceil((i * (graph.steps - fork)) / rounds);
+        const simulations = actions.map((a) =>
+          simulateGraph({ ...revise(a.changes), steps: through }, "adaptive", prior),
+        );
+        const options = actions.map(({ name, changes }, choice) => ({
+          name,
+          choice,
+          changes,
+          projected: read(simulations[choice].frames.at(-1)),
+        }));
+        const menu = {
+          metric,
+          direction,
+          step: values.length - 1,
+          through,
+          horizon: graph.steps,
+          current: values.at(-1),
+          options,
+        };
+        const decision = yield structuredClone(menu);
+        if (
+          !Number.isInteger(decision?.choice) ||
+          !options[decision.choice] ||
+          typeof decision.reason !== "string" ||
+          !decision.reason.trim() ||
+          decision.reason.length > 300 ||
+          Object.keys(decision).length !== 2
+        )
+          throw Error("Expected a listed choice and short reason.");
+        const { choice, reason } = decision;
+        const chosen = simulations[choice].frames;
+        prior = chosen.at(-1);
+        values.push(...chosen.map(read));
+        decisions.push({ ...menu, choice, reason });
+      }
+      const fixed = actions.map(({ name, changes }, i) => ({
+        name,
+        final: i ? play(changes).at(-1) : series.at(-1),
+      }));
+      return {
+        config: { version, timeline, direction, rounds },
+        decisions,
+        values,
+        ends: { metric, final: values.at(-1), fixed, choices: decisions.map((d) => d.choice) },
+      };
+    }
+    function runAutopilot(spec) {
+      const plan = planIntervals(spec);
+      let step = plan.next();
+      while (!step.done) {
+        const { options, direction } = step.value;
+        const best = options.reduce((a, b) =>
+          (direction === "max" ? b.projected > a.projected : b.projected < a.projected) ? b : a,
+        );
+        step = plan.next({
+          choice: best.choice,
+          reason: "Best next interval (" + direction + "). Ties use menu order.",
+        });
+      }
+      return { ...step.value, policy: "local" };
+    }
+    async function runDecisionAgent(spec, decide) {
+      const plan = planIntervals(spec);
+      let step = plan.next();
+      while (!step.done) step = plan.next(await decide(step.value));
+      return { ...step.value, policy: "external" };
     }
 
     // Flatten once. Only leaf entities hold quantities. Ancestors are read-only sums.
@@ -8283,7 +8372,17 @@
      <input id="tCursor" aria-label="Inspect all timelines" type="range" min="0">
      <p id="tSummary"></p>
      <button id="tExplain"></button><div id="tDrivers" aria-live="polite"></div>
-     <details id="fPanel"><summary>Test uncertain starting conditions</summary>
+     <details id="pilotPanel"><summary>Autopilot · adapt at each decision</summary>
+<p>Simulate every option through the next interval and commit one choice. Compare the result with keeping each option throughout.</p>
+<label>Objective<select id="pilotDir"><option value="max">Maximize</option><option value="min">Minimize</option></select></label>
+<label>Decisions (1–8)<input id="pilotN" type="number" min="1" max="8" value="2"></label>
+<button id="pilotLocal">Run offline</button>
+<details id="pilotAI"><summary>Use OpenAI instead</summary>
+<p>Running sends the metric, values, option names, rule edits and projections to OpenAI once per decision. API charges may apply. Stopping prevents later calls.</p>
+<label>OpenAI key<input type="password" autocomplete="off" id="pilotKey"></label>
+<button id="pilotRun">Run with OpenAI</button></details>
+<button id="pilotStop" hidden>Stop</button><div id="pilotResult" role="status"></div></details>
+<details id="fPanel"><summary>Test uncertain starting conditions</summary>
 <p>Both timelines get the same random starting value in each trial. Draws are uniform over whole numbers.</p>
 <label>Opening variable<select id="fInput"></select></label>
 <label>Minimum<input id="fMin" type="number" value="80"></label>
@@ -8314,7 +8413,15 @@
         $("tNotice").textContent = s;
       }
       let explain = null;
+      let pendingPilot;
+      function resetPilot(){
+        pendingPilot?.abort();
+        pendingPilot=null;
+        $("pilotStop").hidden=true;
+        $("pilotResult").replaceChildren();
+      }
       function clearDrivers() {
+        resetPilot();
         explain = null;
         $("tDrivers").replaceChildren();
         $("fResult").replaceChildren();
@@ -8649,6 +8756,39 @@
         $("tCursor").value = report.config.graph.steps;
         inspect();
       };
+      $("pilotAI").hidden=!localAI;
+      $("pilotPanel").oninput=resetPilot;
+      $("pilotStop").onclick=resetPilot;
+      $("pilotLocal").onclick=()=>pilot(false);
+      $("pilotRun").onclick=()=>pilot(true);
+      async function pilot(remote){
+        resetPilot();
+        const box=$("pilotResult"), key=$("pilotKey").value.trim();
+        $("pilotKey").value="";
+        const spec={version:"autopilot-1",timeline:draft,direction:$("pilotDir").value,rounds:$("pilotN").valueAsNumber};
+        const controller=pendingPilot=new AbortController();
+        const current=()=>box.isConnected && $("modal").open && !controller.signal.aborted;
+        $("pilotStop").hidden=!remote;
+        try{
+          if(remote&&(!localAI||!key))throw Error("Enter an API key in the local builder.");
+          let count=0;
+          const result=remote?await runDecisionAgent(spec,async menu=>{
+            if(!current())throw Error("Stopped");
+            box.textContent="Decision "+(++count)+" of "+spec.rounds;
+            const res=await fetch("/chat",{method:"POST",signal:controller.signal,
+              headers:{"Content-Type":"application/json","X-Session":sessionToken},
+              body:JSON.stringify({task:"decision",key,prompt:JSON.stringify(menu)})});
+            if(!res.ok)throw Error("Decision request failed. Check your key and connection.");
+            return JSON.parse((await res.json()).text);
+          }):runAutopilot(spec);
+          if(!current())return;
+          box.replaceChildren(element("h3",result.ends.metric+" · Autopilot "+result.ends.final),
+            element("p","Fixed choices · "+result.ends.fixed.map(x=>x.name+" "+x.final).join(" · ")));
+          for(const d of result.decisions)box.append(element("p","Steps "+(d.step+1)+"–"+d.through+" · "+d.options[d.choice].name+" → "+d.options[d.choice].projected+" · "+d.reason));
+          box.append(button("Export decisions","Export decisions",()=>download(result,"SimStack-autopilot.json")));
+        }catch(e){if(current())box.textContent=e.message}
+        finally{if(current())$("pilotStop").hidden=true}
+      }
       $("fPanel").oninput=()=>$("fResult").replaceChildren();
       $("fRun").onclick=()=>{
         const box=$("fResult");

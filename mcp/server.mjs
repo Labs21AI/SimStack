@@ -16,6 +16,7 @@ import {
   sampleFutures,
   runPersistent,
   calibrateGraph,
+  runAutopilot,
   runHierarchy,
   runTimelines,
   timelineDrivers,
@@ -86,6 +87,7 @@ register(
       case "futures-1": return sampleFutures(model).ends;
       case "persistent-1": return runPersistent(model).ends;
       case "calibration-1": return calibrateGraph(model).ends;
+      case "autopilot-1": return runAutopilot(model).ends;
       case "hierarchy-1": return runHierarchy(model).ends;
       case "module-1": return runModule(model).ends;
       case "graph-1": return runGraph(model).ends;
@@ -106,7 +108,7 @@ register(
         return runWorldModel(model).ends;
       default:
         throw Error(
-          "Expected version 1, search-1, futures-1, persistent-1, calibration-1, hierarchy-1, module-1, timelines-1, graph-1, capacity-1, network-1, cycle-1, economy-1, social-1, queue-1, population-1 or world-1.",
+          "Expected version 1, search-1, futures-1, persistent-1, calibration-1, autopilot-1, hierarchy-1, module-1, timelines-1, graph-1, capacity-1, network-1, cycle-1, economy-1, social-1, queue-1, population-1 or world-1.",
         );
     }
   },

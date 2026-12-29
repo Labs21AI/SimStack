@@ -85,6 +85,11 @@ def timelines(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
     page.click("#timelineOpen")
     assert "+17" in page.inner_text("#tCards")
+    page.click("#pilotPanel summary")
+    page.click("#pilotLocal")
+    assert "Fixed choices" in page.inner_text("#pilotResult")
+    assert not page.is_visible("#pilotAI")
+    page.click("#pilotPanel summary")
     page.click("#fPanel summary")
     page.select_option("#fInput","lake.water")
     page.click("#fRun")
@@ -601,6 +606,18 @@ def local(page):
             page.goto(url)
             sample = Path("examples/draft.json").read_text()
             assert page.request.post(url + "/chat", data={}).status == 403
+            with patch.object(launch, "choose_action", return_value='{"choice":0,"reason":"Keep baseline"}') as choose:
+                page.click("#timelineOpen")
+                page.click("#pilotPanel summary")
+                page.click("#pilotAI summary")
+                page.fill("#pilotKey","dummy-key")
+                page.click("#pilotRun")
+                page.locator("#pilotResult h3").wait_for()
+                assert choose.call_count == 2
+                assert "dummy-key" not in choose.call_args.args[1]
+                assert not page.input_value("#pilotKey")
+                assert "Keep baseline" in page.inner_text("#pilotResult")
+                page.click("#close")
             with patch.object(launch, "converse", side_effect=[
                 '{"reply":"How much cash?"}',
                 json.dumps({"reply":"Review these assumptions","draft":json.loads(sample)}),

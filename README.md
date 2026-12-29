@@ -6,7 +6,7 @@ Use the JavaScript runtime for agent decisions and connected worlds, the offline
 builder for interactive experiments, or the Python package for paired Monte Carlo
 comparisons. Each works independently without runtime dependencies.
 
-[Decision experiments](docs/decisions.md) · Search timeline settings under constraints.
+[Decision experiments](docs/decisions.md) · Find settings, test uncertainty, resume worlds, check historical fit and compare automated decisions.
 
 ## One engine for many kinds of worlds
 
