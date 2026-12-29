@@ -30,3 +30,4 @@ export { runPersistent } from "./persistence.mjs";
 export { calibrateGraph } from "./calibration.mjs";
 export { runAutopilot, runDecisionAgent } from "./autopilot.mjs";
 export { replayHistory } from "./replay.mjs";
+export { auditHistory } from "./robust.mjs";

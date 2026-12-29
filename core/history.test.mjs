@@ -25,3 +25,21 @@ test("historical benchmarks reconcile every held-out observation", () => {
     }
   }
 });
+import { auditHistory } from "./index.mjs";
+test("paired years, reproducible resampling, undefined ratios and date checks", () => {
+  const flat = {
+    version: "replay-1",
+    firstMonth: "2000-01",
+    start: 90,
+    split: 120,
+    values: Array(144).fill(10),
+    penalty: 3,
+  };
+  assert.equal(auditHistory([flat]).interval, null);
+  assert.throws(() => auditHistory([flat, { ...flat, firstMonth: "2001-01" }]));
+  const s = { ...flat, values: flat.values.map((x, i) => x + (i % 7)) };
+  const a = auditHistory([s, s]);
+  assert.deepEqual(a, auditHistory([s, s]));
+  assert.equal(a.withoutDomain[0], a.mean);
+  assert.ok(Math.abs(a.sensitivity[2].mean - a.mean) < 1e-12);
+});

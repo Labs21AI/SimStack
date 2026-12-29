@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import { readFileSync } from "node:fs";
-import { replayHistory } from "../../core/index.mjs";
+import { replayHistory, auditHistory } from "../../core/index.mjs";
 const reports = ["ENPLANE", "MRTSSM7225USN", "HOUSTNSA", "IPG2211N"].map((id) => {
   const data = JSON.parse(readFileSync(new URL("./" + id + ".json", import.meta.url)));
   if (
@@ -26,7 +26,10 @@ const results = reports.map(({ config, ends, rows }) => {
   };
 });
 const meanPct = results.reduce((s, x) => s + x.savedPct, 0) / results.length;
-if (process.argv.includes("--json")) console.log(JSON.stringify({ results, meanPct, reports }));
+if (process.argv.includes("--audit"))
+  console.log(JSON.stringify(auditHistory(reports.map((r) => r.config)), null, 2));
+else if (process.argv.includes("--json"))
+  console.log(JSON.stringify({ results, meanPct, reports }));
 else {
   console.table(results);
   console.log("Equal weight mean savings (%)", meanPct);
