@@ -1,5 +1,7 @@
 # SimStack
 
+[Historical decision benchmark](docs/history.md) · Replay four US activity series with `node examples/history/run.mjs`.
+
 An open-source simulation framework for AI agents and humans to explore possible futures, evaluate decisions and optimize outcomes.
 
 Use the JavaScript runtime for agent decisions and connected worlds, the offline
