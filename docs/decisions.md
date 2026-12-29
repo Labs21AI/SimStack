@@ -22,3 +22,9 @@ Each seeded draw changes one opening attribute for both paths. Identical starts 
 In World graph, save a checkpoint and resume it on the same graph. In JS use
 `runPersistent({version:"persistent-1", graph, steps:1000, checkpoint})`,
 omitting checkpoint to start. The additional steps override the preview horizon. The runner retains batches of at most 64 frames. Its JSON interface accepts up to 128 entities and 256 rules, subject to a workload cap. The editor retains its usual 32-entity limit. The limited count covers this segment. Load trusted files only. Structural checks and an exact serialized graph match do not authenticate a checkpoint.
+
+## Historical calibration
+
+In World graph, choose **Check against historical data**. The JS equivalent is
+`calibrateGraph({version:"calibration-1", graph:timeline.graph, rule:0, metric:"town.water", observations:[6,12,18,24,30,36], holdout:2, min:1, max:10})`.
+This synthetic example selects 6 on steps 1–4. The final two steps have zero mean absolute error versus 9 for repeating 24. Change the final two observations to 24 and the baseline wins instead. Training ties favor the smallest amount. Use evenly spaced observations and an opening state known before step 1. Repeated tuning on the test period invalidates its independence. A good fit on one series cannot establish general accuracy.

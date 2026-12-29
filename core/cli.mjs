@@ -16,6 +16,7 @@ import {
   optimizeTimeline,
   sampleFutures,
   runPersistent,
+  calibrateGraph,
   runHierarchy,
   runTimelines,
   timelineDrivers,
@@ -72,6 +73,10 @@ function main([command, file, ...args]) {
   } else if (data.version === "persistent-1") {
     if(command==="compare"||demand!==undefined)throw Error("Use run or validate.");
     const run=runPersistent(data);
+    result=summary?run.ends:run;
+  } else if (data.version === "calibration-1") {
+    if(command==="compare"||demand!==undefined)throw Error("Use run or validate.");
+    const run=calibrateGraph(data);
     result=summary?run.ends:run;
   } else if (data.version === "hierarchy-1") {
     if(command==="compare"||demand!==undefined)throw Error("Use run or validate with a hierarchy.");
