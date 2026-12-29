@@ -38,6 +38,9 @@ flowchart TD
 
 ### Try a simulation
 
+Choose **Nested worlds → Lower north pump** to [trace a local change across two islands](docs/nested-worlds.md). Drill into a village and return to the whole world at the same step.
+
+
 Open **Modules** to preview, tune or share a reusable simulation. [Build a module with the JavaScript SDK](docs/modules.md).
 
 

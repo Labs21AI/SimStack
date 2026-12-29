@@ -39,7 +39,7 @@ whether the extra server pays for itself requires more assumptions.
 
 | Tool | Input | Output |
 | --- | --- | --- |
-| simstack_example | name from catchment, village, publisher, timelines, resupply, water, attention, fulfillment, capacity, network, cycle, economy, reach, queue, draft, commuters, dispatch, staffing | Next tool and editable arguments |
+| simstack_example | name from islands, catchment, village, publisher, timelines, resupply, water, attention, fulfillment, capacity, network, cycle, economy, reach, queue, draft, commuters, dispatch, staffing | Next tool and editable arguments |
 | simstack_run | model | Summary for mortgage contagion, business cycles, nested economies, social reach, a queue, numeric model, population or connected world |
 | simstack_explain | timelines model, optional zero-based branch and step | Ranked contributions and interactions for the selected outcome |
 | simstack_compare | model from timelines, dispatch or resupply | Final differences for timelines.  Delivery comparison for connected worlds or target gaps per agent for graphs with goals |

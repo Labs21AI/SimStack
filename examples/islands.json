@@ -1,0 +1,246 @@
+{
+  "version": "hierarchy-1",
+  "steps": 20,
+  "root": {
+    "id": "islands",
+    "name": "Two islands",
+    "children": [
+      {
+        "id": "north",
+        "name": "North island",
+        "children": [
+          {
+            "id": "northPlant",
+            "name": "Water utility",
+            "ref": "catchment@1.0.0",
+            "values": {}
+          },
+          {
+            "id": "northA",
+            "name": "Harbour",
+            "ref": "village@1.0.0",
+            "values": {}
+          },
+          {
+            "id": "northB",
+            "name": "Ridge",
+            "ref": "village@1.0.0",
+            "values": {}
+          }
+        ]
+      },
+      {
+        "id": "south",
+        "name": "South island",
+        "children": [
+          {
+            "id": "southPlant",
+            "name": "Water utility",
+            "ref": "catchment@1.0.0",
+            "values": {
+              "pump": 7
+            }
+          },
+          {
+            "id": "southA",
+            "name": "Dunes",
+            "ref": "village@1.0.0",
+            "values": {}
+          },
+          {
+            "id": "southB",
+            "name": "Cove",
+            "ref": "village@1.0.0",
+            "values": {}
+          }
+        ]
+      }
+    ]
+  },
+  "modules": [
+    {
+      "version": "module-1",
+      "id": "catchment",
+      "release": "1.0.0",
+      "name": "Water utility",
+      "description": "Rain enters a reservoir. Pumps move water to the distribution tank before external deliveries.",
+      "graph": {
+        "version": "graph-1",
+        "steps": 20,
+        "entities": [
+          {
+            "id": "source",
+            "name": "Reservoir",
+            "attributes": {
+              "water": 90
+            },
+            "x": 4,
+            "y": 45
+          },
+          {
+            "id": "tank",
+            "name": "Distribution tank",
+            "attributes": {
+              "water": 20
+            },
+            "x": 95,
+            "y": 45
+          }
+        ],
+        "rules": [
+          {
+            "kind": "increase",
+            "amount": 9,
+            "attribute": "water",
+            "watch": "water",
+            "minimum": 0,
+            "from": "source",
+            "to": "source"
+          },
+          {
+            "kind": "transfer",
+            "amount": 12,
+            "attribute": "water",
+            "watch": "water",
+            "minimum": 0,
+            "from": "source",
+            "to": "tank"
+          }
+        ]
+      },
+      "settings": [
+        {
+          "key": "rain",
+          "label": "Rainfall per step",
+          "rule": 0,
+          "field": "amount"
+        },
+        {
+          "key": "pump",
+          "label": "Pump limit",
+          "rule": 1,
+          "field": "amount"
+        }
+      ],
+      "ports": [
+        {
+          "key": "supply",
+          "entity": "tank",
+          "attribute": "water",
+          "direction": "out"
+        }
+      ]
+    },
+    {
+      "version": "module-1",
+      "id": "village",
+      "release": "1.0.0",
+      "name": "Farming village",
+      "description": "Water arrives at a cistern and flows to fields. Each productive step requires four units of water.",
+      "graph": {
+        "version": "graph-1",
+        "steps": 20,
+        "entities": [
+          {
+            "id": "well",
+            "name": "Cistern",
+            "attributes": {
+              "water": 8
+            },
+            "x": 4,
+            "y": 45
+          },
+          {
+            "id": "fields",
+            "name": "Fields",
+            "attributes": {
+              "water": 4,
+              "food": 0
+            },
+            "x": 95,
+            "y": 45
+          }
+        ],
+        "rules": [
+          {
+            "kind": "transfer",
+            "amount": 5,
+            "attribute": "water",
+            "watch": "water",
+            "minimum": 0,
+            "from": "well",
+            "to": "fields"
+          },
+          {
+            "kind": "increase",
+            "amount": 6,
+            "attribute": "food",
+            "watch": "water",
+            "minimum": 4,
+            "from": "fields",
+            "to": "fields"
+          },
+          {
+            "kind": "decrease",
+            "amount": 4,
+            "attribute": "water",
+            "watch": "water",
+            "minimum": 4,
+            "from": "fields",
+            "to": "fields"
+          }
+        ]
+      },
+      "settings": [
+        {
+          "key": "irrigation",
+          "label": "Irrigation limit",
+          "rule": 0,
+          "field": "amount"
+        },
+        {
+          "key": "yieldRate",
+          "label": "Food per harvest",
+          "rule": 1,
+          "field": "amount"
+        }
+      ],
+      "ports": [
+        {
+          "key": "intake",
+          "entity": "well",
+          "attribute": "water",
+          "direction": "in"
+        }
+      ]
+    }
+  ],
+  "metrics": ["food", "water"],
+  "links": [
+    {
+      "from": "northPlant.supply",
+      "to": "northA.intake",
+      "amount": 5
+    },
+    {
+      "from": "northPlant.supply",
+      "to": "northB.intake",
+      "amount": 5
+    },
+    {
+      "from": "southPlant.supply",
+      "to": "southA.intake",
+      "amount": 5
+    },
+    {
+      "from": "southPlant.supply",
+      "to": "southB.intake",
+      "amount": 5
+    },
+    {
+      "from": "northPlant.supply",
+      "to": "southB.intake",
+      "amount": 2
+    }
+  ]
+}
