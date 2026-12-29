@@ -16,3 +16,9 @@ Branches are zero-based. The orchard example yields 33 fruit with 75 town water,
 Open **Test uncertain starting conditions** in Timelines. The sampleFutures API takes
 `{version:"futures-1", timeline, branch:1, input:"lake.water", min:80, max:160, trials:2000, seed:42}`.
 Each seeded draw changes one opening attribute for both paths. Identical starts reuse the same deterministic result. Percentiles use nearest ranks of the paired final differences, weighted by draw count. Higher can be undesirable for costs. These frequencies describe the chosen uniform range only.
+
+## Long runs
+
+In World graph, save a checkpoint and resume it on the same graph. In JS use
+`runPersistent({version:"persistent-1", graph, steps:1000, checkpoint})`,
+omitting checkpoint to start. The additional steps override the preview horizon. The runner retains batches of at most 64 frames. Its JSON interface accepts up to 128 entities and 256 rules, subject to a workload cap. The editor retains its usual 32-entity limit. The limited count covers this segment. Load trusted files only. Structural checks and an exact serialized graph match do not authenticate a checkpoint.

@@ -26,3 +26,4 @@ export { validateModule, instantiateModule, runModule, moduleCatalog } from "./m
 export { compileHierarchy, runHierarchy } from "./hierarchy.mjs";
 export { optimizeTimeline } from "./search.mjs";
 export { sampleFutures } from "./futures.mjs";
+export { runPersistent } from "./persistence.mjs";
