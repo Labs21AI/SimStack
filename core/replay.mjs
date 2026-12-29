@@ -98,4 +98,4 @@ function replayHistory(spec) {
     ends: { months: values.length - split, reference, costs: state, improvement },
   };
 }
-export { replayHistory, validateReplay, capacityLoss };
+export { replayHistory, validateReplay, capacityLoss, trendPlan };

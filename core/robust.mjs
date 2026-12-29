@@ -3,6 +3,8 @@ import { replayHistory } from "./replay.mjs";
 
 // Reuse the same calendar blocks across all policies and domains.
 // No model refitting or policy reselection within a bootstrap replicate.
+const pairedMean = (xs) =>
+  xs.length && xs.every(Number.isFinite) ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
 function auditHistory(series, seed = 2026) {
   if (!Array.isArray(series) || !series.length || series.length > 12 || !Number.isInteger(seed))
     throw Error("Expected one to twelve aligned series and an integer seed.");
@@ -33,6 +35,16 @@ function auditHistory(series, seed = 2026) {
         ),
     );
   });
+  return {
+    ...pairedYears(totals, seed),
+    sensitivity: [1, 2, 3, 5].map((penalty) => ({
+      penalty,
+      mean: pairedMean(series.map((s) => replayHistory({ ...s, penalty }).ends.improvement)),
+    })),
+  };
+}
+function pairedYears(totals, seed = 2026) {
+  const years = totals[0].length;
   function score(domain, indices) {
     let base = 0,
       sim = 0;
@@ -42,8 +54,6 @@ function auditHistory(series, seed = 2026) {
     }
     return base ? 1 - sim / base : null;
   }
-  const mean = (xs) =>
-    xs.length && xs.every(Number.isFinite) ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
   const all = Array.from({ length: years }, (_, i) => i);
   const impact = totals.map((d) => score(d, all));
   let state = seed >>> 0;
@@ -52,15 +62,15 @@ function auditHistory(series, seed = 2026) {
       state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
       return Math.floor((years * state) / 4294967296);
     });
-    return mean(totals.map((d) => score(d, indices)));
+    return pairedMean(totals.map((d) => score(d, indices)));
   });
   const sorted = draws.filter(Number.isFinite).sort((a, b) => a - b);
   return {
-    mean: mean(impact),
+    mean: pairedMean(impact),
     impact,
-    withoutDomain: impact.map((_, i) => mean(impact.filter((_, j) => i !== j))),
+    withoutDomain: impact.map((_, i) => pairedMean(impact.filter((_, j) => i !== j))),
     withoutYear: all.map((i) =>
-      mean(
+      pairedMean(
         totals.map((d) =>
           score(
             d,
@@ -70,10 +80,6 @@ function auditHistory(series, seed = 2026) {
       ),
     ),
     interval: sorted.length === draws.length ? [sorted[49], sorted[1949]] : null,
-    sensitivity: [1, 2, 3, 5].map((penalty) => ({
-      penalty,
-      mean: mean(series.map((s) => replayHistory({ ...s, penalty }).ends.improvement)),
-    })),
   };
 }
-export { auditHistory };
+export { auditHistory, pairedYears };

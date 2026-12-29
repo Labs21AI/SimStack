@@ -37,3 +37,13 @@ Run `node examples/history/run.mjs --audit`. Positive scores indicate lower mode
 Resample seven complete test years with replacement 2,000 times (seed 2026), keeping policies and all four domains together. The middle 95% ranges from −2.44% to +8.61%. This descriptive range conditions on the fitted plans and lacks information about cross-year dependence. Seven annual blocks provide limited evidence. Removing a year drops its costs only and leaves later learning intact.
 
 Changing the shortage penalty reruns both baseline selection and the planner. Mean savings at penalties 1, 2, 3 and 5 are −12.76%, −0.66%, +3.20% and +1.72%. The primary comparison remains 3. These results do not support a general improvement claim.
+
+## Exploratory follow-up with capacity limits
+
+`node examples/history/run.mjs --ramps` compares three policies on the same historical inputs. Start with activity one year before the first test month. Each month, hold or change capacity by one fixed increment (5% of initial capacity, floored at zero). Replan after applying the first decision. There is no terminal value.
+
+- Greedy picks the cheapest immediate action over 60 historical scenarios.
+- Point plans three months ahead with a single trend forecast.
+- Lookahead compares up to 27 three-month action sequences over the same 60 scenarios. Each scenario replays a contiguous block of historical forecast errors ending by the information cutoff. The three forecasts share the latest known growth ratio.
+
+The holdout was already inspected during the primary experiment. This second test is exploratory. Lookahead saves 8.44% against greedy (paired-year range −0.44% to +15.96%) and 2.81% against point (−2.16% to +5.65%). At 2.5% and 10% increments, savings against greedy remain positive (+9.19% and +3.01%) while savings against point turn negative (−2.65% and −1.03%). Longer planning is more promising here than adding forecast scenarios alone.
