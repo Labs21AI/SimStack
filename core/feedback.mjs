@@ -14,23 +14,31 @@ export function runFeedback(spec) {
       new Set(actors.map(a => a.id)).size !== actors.length)
     throw Error("Expected distinct actors with aligned integer demand and valid capacity settings.");
 
+  const project = spec.project;
+  if (project !== undefined && (!project || !integer(project.start,0,steps-1) ||
+      !integer(project.delay,1,365) || !integer(project.units,1,100000) ||
+      !integer(project.price,0,1000000000) || !integer(project.disruption,0,capacity)))
+    throw Error("Invalid expansion project");
   const frames = [];
   let backlog = actors.map(() => 0);
   let damage = 0, cost = 0, served = 0;
   for (let tick = 0; tick < steps; tick++) {
-    const installed = capacity;
-    const available = installed - damage;
+    const committed = project && tick >= project.start;
+    const building = committed && tick < project.start + project.delay;
+    const installed = capacity + (committed && !building ? project.units : 0);
+    const available = Math.max(0, installed - damage - (building ? project.disruption : 0));
+    const expense = project?.start === tick ? project.price : 0;
     const demand = actors.map((a,i) => a.arrivals[tick] + backlog[i]);
     const grants = shareCapacity(demand, available);
     backlog = demand.map((x,i) => x - grants[i]);
     const waiting = backlog.reduce((s,x) => s + x, 0);
     const loss = backlog.reduce((s,x,i) => s + x * actors[i].penalty, 0);
-    cost += loss;
+    cost += loss + expense;
     served += grants.reduce((s,x) => s+x, 0);
     // Only unfinished work creates overhead. Keep at least half the plant usable.
     const overhead = Math.ceil(Math.min(waiting,installed) * wear / 100);
     damage = Math.min(Math.floor(installed/2), Math.max(0, damage + overhead - recovery));
-    frames.push({tick,installed,available,demand,grants,backlog,loss,nextDamage:damage});
+    frames.push({tick,expense,installed,available,demand,grants,backlog,loss,nextDamage:damage});
   }
   return {frames, ends:{cost,served,backlog,damage}};
 }
