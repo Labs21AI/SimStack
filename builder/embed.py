@@ -10,7 +10,7 @@ html = page.read_text(encoding="utf8")
 start = html.index("    // BEGIN EMBEDDED ENGINE\n") + len("    // BEGIN EMBEDDED ENGINE\n")
 end = html.index("    // END EMBEDDED ENGINE\n")
 parts = []
-for module in ("numeric", "agents", "world", "population", "draft", "experiments", "queue", "social", "conversation", "ledger", "economy", "cycle", "capacity", "network", "crisis", "graph", "timelines", "drivers", "modules", "search", "futures", "hierarchy"):
+for module in ("numeric", "agents", "world", "population", "draft", "experiments", "queue", "social", "conversation", "ledger", "economy", "cycle", "capacity", "network", "crisis", "graph", "timelines", "drivers", "modules", "search", "futures", "persistence", "hierarchy"):
     code = (page.parent.parent / "core" / f"{module}.mjs").read_text(encoding="utf8")
     # Modules use single-line imports and named export lists only.
     parts.extend(line for line in code.splitlines(keepends=True)

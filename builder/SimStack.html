@@ -3740,7 +3740,7 @@
       };
     }
 
-    function validateGraph(c) {
+    function validateGraph(c, extended = false) {
       const name = (x) =>
         typeof x === "string" &&
         /^[a-zA-Z][a-zA-Z0-9_]{0,31}$/.test(x) &&
@@ -3755,11 +3755,11 @@
         !c.steps ||
         !Array.isArray(c.entities) ||
         !c.entities.length ||
-        c.entities.length > 32 ||
+        c.entities.length > (extended ? 128 : 32) ||
         !Array.isArray(c.rules) ||
-        c.rules.length > 96
+        c.rules.length > (extended ? 256 : 96)
       )
-        throw Error("Expected graph-1 with 1–32 entities, 0–96 rules and 1–365 steps.");
+        throw Error(extended ? "Expected a graph with 1–128 entities, up to 256 rules and 1–365 steps." : "Expected graph-1 with 1–32 entities, 0–96 rules and 1–365 steps.");
       const ids = new Map();
       for (const e of c.entities) {
         if (
@@ -3834,8 +3834,8 @@
     }
     // Only the suffix is executed when resuming an internally generated frame.
     // The frame carries settled amounts as well as each agent's forecast.
-    function simulateGraph(config, mode, checkpoint) {
-      validateGraph(config);
+    function simulateGraph(config, mode, checkpoint, extended = false) {
+      validateGraph(config, extended);
       const initial = Object.fromEntries(config.entities.map((e) => [e.id, e.attributes]));
       const frames = [];
       const goals = config.rules.flatMap((r, i) => (r.goal ? [i] : []));
@@ -4367,6 +4367,76 @@
           median: q(0.5),
           p90: q(0.9),
         },
+      };
+    }
+    function runPersistent(spec) {
+      const { version, graph, steps, checkpoint } = spec;
+      validateGraph(graph, true);
+      const cost =
+        graph.entities.length * (1 + graph.rules.filter((r) => r.goal).length) + graph.rules.length;
+      if (
+        version !== "persistent-1" ||
+        !Number.isInteger(steps) ||
+        steps < 1 ||
+        steps > 100000 ||
+        steps * cost > 2000000
+      )
+        throw Error("Use 1–100,000 steps within the graph workload budget.");
+      let frame;
+      if (checkpoint !== undefined) {
+        const { tick, state, events } = checkpoint;
+        const quantity = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 1e14;
+        if (
+          checkpoint.version !== "checkpoint-1" ||
+          JSON.stringify(checkpoint.graph) !== JSON.stringify(graph) ||
+          !Number.isInteger(tick) ||
+          tick < 1 ||
+          tick + steps > 1e9 ||
+          !state ||
+          Object.keys(state).length !== graph.entities.length ||
+          !graph.entities.every(
+            (e) =>
+              state[e.id] &&
+              Object.keys(state[e.id]).length === Object.keys(e.attributes).length &&
+              Object.keys(e.attributes).every((k) => quantity(state[e.id][k])),
+          ) ||
+          !Array.isArray(events) ||
+          events.length !== graph.rules.length ||
+          !graph.rules.every((r, i) => {
+            const event = events[i];
+            return (
+              event &&
+              quantity(event.moved) &&
+              event.moved <= r.amount &&
+              (!r.goal ||
+                (quantity(event.opening) &&
+                  Number.isFinite(event.forecast) &&
+                  Math.abs(event.forecast) <= 1e14))
+            );
+          })
+        )
+          throw Error("Invalid checkpoint or different world.");
+        frame = { tick, state, events };
+      }
+      let limited = 0;
+      for (let left = steps; left > 0;) {
+        const size = Math.min(left, 64);
+        const batch = simulateGraph(
+          { ...graph, steps: size },
+          "adaptive",
+          frame ? { ...frame, tick: 0 } : undefined,
+          true,
+        );
+        const last = batch.frames.at(-1);
+        frame = { ...last, tick: (frame?.tick ?? 0) + size };
+        limited += batch.ends.limited;
+        left -= size;
+      }
+      if (Object.values(frame.state).some((e) => Object.values(e).some((n) => n > 1e14)))
+        throw Error("World exceeded quantity limit.");
+      return {
+        checkpoint: { version: "checkpoint-1", graph: structuredClone(graph), ...frame },
+        ends: { tick: frame.tick, state: frame.state, limited },
       };
     }
 
@@ -7573,7 +7643,12 @@
      <div class="cRow"><button id="gAdd">+ Entity</button><button id="gLink">Connect</button><button id="gUndo">Undo</button><b id="gHint"></b></div>
      <div id="gCanvas" aria-label="Entity map"></div>
      <div class="cRow"><label>Steps <input type="number" id="gSteps" min="1" max="365" required></label><button class="primary" id="gRun">Run simulation</button><button id="gFork">Branch here</button><b id="gTick"></b></div>
-     <input id="gTime" type="range" min="0" aria-label="Inspect graph step">
+     <details id="longPanel"><summary>Long runs &amp; checkpoints</summary>
+<p>Use saved graph settings. Resume a checkpoint with the same graph. Only the last step is retained.</p>
+<label>Additional steps<input id="longSteps" type="number" value="1000"></label>
+<button id="longStart">Start fresh</button><button id="longResume">Resume file</button>
+<input hidden type="file" accept=".json" id="longFile"><div id="longResult" role="status"></div></details>
+<input id="gTime" type="range" min="0" aria-label="Inspect graph step">
      <div id="gStatus" role="status"></div>
      <div id="gAgentPanel" hidden>
        <div class="cRow"><b class="cTag">AGENT DECISIONS</b><button id="gCompare">Compare policies</button></div>
@@ -7605,6 +7680,7 @@
           undo.push(structuredClone(c));
           if (undo.length > 30) undo.shift();
         }
+        $("longResult").replaceChildren();
         graphDraft = c = structuredClone(next);
         selected = lookup(id) ? id : c.entities[0].id;
         run = null;
@@ -8020,6 +8096,26 @@
             draw();
           }
         }
+      };
+      function longRun(checkpoint){
+        const box=$("longResult");
+        try{
+          const r=runPersistent({version:"persistent-1",graph:c,steps:$("longSteps").valueAsNumber,checkpoint});
+          box.replaceChildren(element("h3","Step "+r.ends.tick+" · "+r.ends.limited+" limited actions this run"));
+          for(const [id,attrs] of Object.entries(r.ends.state))
+            box.append(element("p",id+" · "+Object.entries(attrs).map(([k,v])=>k+" "+v).join(" · ")));
+          box.append(button("Save checkpoint","Save checkpoint",()=>download(r.checkpoint,"SimStack-checkpoint.json")));
+        }catch(e){box.textContent=e.message}
+      }
+      $("longStart").onclick=()=>longRun();
+      $("longResume").onclick=()=>$("longFile").click();
+      $("longFile").onchange=async e=>{
+        const file=e.target.files[0];e.target.value="";
+        if(!file)return;
+        try{
+          if(file.size>1000000)throw Error("Checkpoint too large.");
+          longRun(JSON.parse(await file.text()));
+        }catch(err){$("longResult").textContent=err.message}
       };
       $("gTime").oninput = draw;
       function executeGraph() {

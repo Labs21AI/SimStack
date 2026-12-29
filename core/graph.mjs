@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import { runAgents } from "./agents.mjs";
 
-function validateGraph(c) {
+function validateGraph(c, extended = false) {
   const name = (x) =>
     typeof x === "string" &&
     /^[a-zA-Z][a-zA-Z0-9_]{0,31}$/.test(x) &&
@@ -16,11 +16,11 @@ function validateGraph(c) {
     !c.steps ||
     !Array.isArray(c.entities) ||
     !c.entities.length ||
-    c.entities.length > 32 ||
+    c.entities.length > (extended ? 128 : 32) ||
     !Array.isArray(c.rules) ||
-    c.rules.length > 96
+    c.rules.length > (extended ? 256 : 96)
   )
-    throw Error("Expected graph-1 with 1–32 entities, 0–96 rules and 1–365 steps.");
+    throw Error(extended ? "Expected a graph with 1–128 entities, up to 256 rules and 1–365 steps." : "Expected graph-1 with 1–32 entities, 0–96 rules and 1–365 steps.");
   const ids = new Map();
   for (const e of c.entities) {
     if (
@@ -95,8 +95,8 @@ function runGraph(config) {
 }
 // Only the suffix is executed when resuming an internally generated frame.
 // The frame carries settled amounts as well as each agent's forecast.
-function simulateGraph(config, mode, checkpoint) {
-  validateGraph(config);
+function simulateGraph(config, mode, checkpoint, extended = false) {
+  validateGraph(config, extended);
   const initial = Object.fromEntries(config.entities.map((e) => [e.id, e.attributes]));
   const frames = [];
   const goals = config.rules.flatMap((r, i) => (r.goal ? [i] : []));

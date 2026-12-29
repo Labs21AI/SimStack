@@ -142,6 +142,13 @@ def graph_editor(page):
     page.goto(Path(__file__).with_name("SimStack.html").resolve().as_uri())
     page.click("#graphOpen")
     page.click("#gRun")
+    page.click("#longPanel summary")
+    page.click("#longStart")
+    with page.expect_download() as saved:
+        page.get_by_role("button",name="Save checkpoint",exact=True).click()
+    page.set_input_files("#longFile",saved.value.path())
+    page.get_by_text("Step 2000",exact=False).first.wait_for()
+    page.click("#longPanel summary")
     assert "fruit  24" in page.locator('[data-id="farm"]').text_content()
     assert "120 → 0" in page.inner_text("#gHistory")
     page.locator("#gTime").press("Home")
