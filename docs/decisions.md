@@ -10,3 +10,9 @@ const search = { version: "search-1", timeline, branch: 1, direction: "max",
 ```
 
 Branches are zero-based. The orchard example yields 33 fruit with 75 town water, up from 24 fruit. The unconstrained alternative yields 41 fruit.
+
+## Paired futures
+
+Open **Test uncertain starting conditions** in Timelines. The sampleFutures API takes
+`{version:"futures-1", timeline, branch:1, input:"lake.water", min:80, max:160, trials:2000, seed:42}`.
+Each seeded draw changes one opening attribute for both paths. Identical starts reuse the same deterministic result. Percentiles use nearest ranks of the paired final differences, weighted by draw count. Higher can be undesirable for costs. These frequencies describe the chosen uniform range only.
