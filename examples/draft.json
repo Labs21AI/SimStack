@@ -1,0 +1,24 @@
+{
+  "assumptions": [
+    "Initial cash is $50,000.",
+    "Monthly receipts are independently uniform between $7,000 and $13,000.",
+    "Expenses are $11,000 a month with a $5,000 extra cost in month six."
+  ],
+  "model": {
+    "version": 1,
+    "name": "Cash after one year",
+    "steps": 12,
+    "unit": "months",
+    "runs": 250,
+    "seed": 42,
+    "metric": "cash",
+    "states": [
+      ["cash", 50000],
+      ["expenses", 11000]
+    ],
+    "rules": [
+      ["add", "cash", "uniform(7000,13000) - expenses"],
+      ["event", "cash", "-5000", 6]
+    ]
+  }
+}

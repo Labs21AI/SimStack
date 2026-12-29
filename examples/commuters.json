@@ -1,0 +1,15 @@
+{
+  "version": "population-1",
+  "name": "Morning commute",
+  "people": 10000,
+  "steps": 14,
+  "seed": 42,
+  "budgetShare": 55,
+  "influence": 3,
+  "memory": 65,
+  "options": [
+    { "name": "Metro", "price": 4, "minutes": 20, "capacity": 5000 },
+    { "name": "Bus", "price": 2, "minutes": 38, "capacity": 3200 },
+    { "name": "Express", "price": 9, "minutes": 12, "capacity": 1800 }
+  ]
+}

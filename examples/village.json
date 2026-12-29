@@ -1,0 +1,83 @@
+{
+  "version": "module-1",
+  "id": "village",
+  "release": "1.0.0",
+  "name": "Farming village",
+  "description": "Water arrives at a cistern and flows to fields. Each productive step requires four units of water.",
+  "graph": {
+    "version": "graph-1",
+    "steps": 20,
+    "entities": [
+      {
+        "id": "well",
+        "name": "Cistern",
+        "attributes": {
+          "water": 8
+        },
+        "x": 4,
+        "y": 45
+      },
+      {
+        "id": "fields",
+        "name": "Fields",
+        "attributes": {
+          "water": 4,
+          "food": 0
+        },
+        "x": 95,
+        "y": 45
+      }
+    ],
+    "rules": [
+      {
+        "kind": "transfer",
+        "amount": 5,
+        "attribute": "water",
+        "watch": "water",
+        "minimum": 0,
+        "from": "well",
+        "to": "fields"
+      },
+      {
+        "kind": "increase",
+        "amount": 6,
+        "attribute": "food",
+        "watch": "water",
+        "minimum": 4,
+        "from": "fields",
+        "to": "fields"
+      },
+      {
+        "kind": "decrease",
+        "amount": 4,
+        "attribute": "water",
+        "watch": "water",
+        "minimum": 4,
+        "from": "fields",
+        "to": "fields"
+      }
+    ]
+  },
+  "settings": [
+    {
+      "key": "irrigation",
+      "label": "Irrigation limit",
+      "rule": 0,
+      "field": "amount"
+    },
+    {
+      "key": "yieldRate",
+      "label": "Food per harvest",
+      "rule": 1,
+      "field": "amount"
+    }
+  ],
+  "ports": [
+    {
+      "key": "intake",
+      "entity": "well",
+      "attribute": "water",
+      "direction": "in"
+    }
+  ]
+}

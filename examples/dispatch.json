@@ -1,0 +1,20 @@
+{
+  "version": "world-1",
+  "name": "Warehouse outage",
+  "item": "orders",
+  "unit": "days",
+  "steps": 8,
+  "policy": "adaptive",
+  "nodes": [
+    { "id": "n0", "label": "Store", "role": "input", "stock": 0, "rate": 100 },
+    { "id": "n1", "label": "East", "role": "hub", "stock": 0, "rate": 0 },
+    { "id": "n2", "label": "West", "role": "hub", "stock": 0, "rate": 0 },
+    { "id": "n3", "label": "Customers", "role": "output", "stock": 0, "rate": 0 }
+  ],
+  "links": [
+    { "from": "n0", "to": "n1", "limit": 80, "stop": 0, "length": 0 },
+    { "from": "n0", "to": "n2", "limit": 70, "stop": 0, "length": 0 },
+    { "from": "n1", "to": "n3", "limit": 80, "stop": 3, "length": 3 },
+    { "from": "n2", "to": "n3", "limit": 70, "stop": 0, "length": 0 }
+  ]
+}

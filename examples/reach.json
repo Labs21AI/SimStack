@@ -1,0 +1,11 @@
+{
+  "version": "social-1",
+  "scenario": "Product announcement",
+  "people": 10000,
+  "days": 14,
+  "start": 1,
+  "share": 24,
+  "discovery": 1,
+  "seed": 42,
+  "channels": { "Facebook": 1, "Instagram": 1.15, "TikTok": 1.4 }
+}

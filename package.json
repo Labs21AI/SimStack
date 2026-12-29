@@ -1,0 +1,14 @@
+{
+  "name": "simstack-local",
+  "private": true,
+  "type": "module",
+  "exports": "./core/index.mjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MPL-2.0",
+  "scripts": {
+    "test": "node --test core/*.test.mjs builder/engine.test.mjs",
+    "demo": "node core/cli.mjs compare examples/dispatch.json --summary"
+  }
+}
