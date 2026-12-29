@@ -76,7 +76,8 @@ function prepareTimelines(spec) {
     const alt = simulateGraph(revise(changes), "adaptive", checkpoint);
     return [...series.slice(0, fork + 1), ...alt.frames.map(read)];
   }
-  return { series, play };
+  const finish = changes => simulateGraph(revise(changes), "adaptive", checkpoint).ends.state;
+  return { series, play, finish };
 }
 function runTimelines(spec) {
   const { series, play } = prepareTimelines(spec);

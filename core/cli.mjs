@@ -13,6 +13,7 @@ import {
   runCapacity,
   runGraph,
   runModule,
+  optimizeTimeline,
   runHierarchy,
   runTimelines,
   timelineDrivers,
@@ -58,6 +59,10 @@ function main([command, file, ...args]) {
   if (command === "explain") {
     if (demand !== undefined) throw Error("Demand traces apply only to worlds");
     result = timelineDrivers(data, branch)(step);
+  } else if (data.version === "search-1") {
+    if(command==="compare"||demand!==undefined)throw Error("Use run or validate.");
+    const run=optimizeTimeline(data);
+    result=summary?run.ends:run;
   } else if (data.version === "hierarchy-1") {
     if(command==="compare"||demand!==undefined)throw Error("Use run or validate with a hierarchy.");
     const run=runHierarchy(data);
